@@ -75,6 +75,10 @@ BORRADOR ──Finalizar──▶ PENDIENTE ──envío OK──▶ ENVIADA (se
   estado (BORRADOR/PENDIENTE), datos del encabezado (cliente, rut, ruta, condición, vendedor, tipo, fecha de
   facturación), productos (JSON del detalle), horas y posiciones de inicio/fin, intentos, último error.
 - Se escribe en cada cambio (sobrevive a que Android cierre la app, que en los moto g35 pasa varias veces al día).
+- **Persistencia (requisito del usuario):** las ventas locales sobreviven a que el teléfono se apague (batería,
+  apagado manual) o se reinicie, porque están en SQLite en el almacenamiento interno y cada cambio se escribe en
+  una transacción (o queda completo o no queda). Solo se pierden si se desinstala la app, se borran sus datos o
+  se restablece el teléfono; eso se bloquea por MDM.
 
 ### Pantallas
 
@@ -103,7 +107,8 @@ BORRADOR ──Finalizar──▶ PENDIENTE ──envío OK──▶ ENVIADA (se
 ### Server
 
 - **Endpoint nuevo** `POST /api/ventas/completa` (nombre a criterio del builder) que recibe la venta completa:
-  `uuid`, encabezado, detalles, `fecha` de facturación, `inicioHora/Lat/Lon`, `finHora/Lat/Lon`.
+  `uuid`, encabezado, detalles, `fecha` de facturación, `inicioHora/Lat/Lon`, `finHora/Lat/Lon` y
+  `horaTelefonoEnvio` (ver "Horas").
   En una sola transacción crea la venta en estado FINISHED con sus detalles, `fechaHoraLista = finHora`, y
   la fila de `venta_posicion` con las horas y posiciones del teléfono; publica el evento del mapa como hoy.
 - **Idempotente:** si ya existe una venta con ese `uuid`, responde 200 con la venta existente sin crear otra.
@@ -114,10 +119,18 @@ BORRADOR ──Finalizar──▶ PENDIENTE ──envío OK──▶ ENVIADA (se
 - **Migración:** columna `venta.uuid_movil` (varchar/uuid, nullable, índice único parcial donde no es null),
   idempotente. Migrar la BD **antes** de desplegar el server.
 
-### Horas del teléfono
+### Horas: el momento lo marca el teléfono, la hora la manda el server
 
-- Inicio = cuando se crea el BORRADOR; fin = cuando se toca Finalizar (la primera vez; si se vuelve a BORRADOR
-  y se finaliza de nuevo, el fin es el último). Se envían en hora local de Chile (como el resto del sistema).
+- Inicio = cuando se crea el BORRADOR; fin = cuando se toca Finalizar (si se vuelve a BORRADOR y se finaliza
+  de nuevo, el fin es el último).
+- El reloj del teléfono puede estar mal (adelantado, atrasado, otra zona). Por eso **la hora la manda el server**
+  (decisión del usuario): el teléfono envía, junto con la venta, **su hora al momento del envío**
+  (`horaTelefonoEnvio`). El server calcula `diferencia = ahoraServer − horaTelefonoEnvio` y graba
+  `inicio + diferencia` y `fin + diferencia` (en hora de Chile, `Clock` del server).
+- Resguardo: ninguna hora corregida puede quedar después de `ahoraServer` (se limita a ese valor).
+- Caso no cubierto: que alguien cambie la hora del teléfono entre la venta y el envío. Se evita forzando
+  **fecha y hora automáticas por MDM** en los teléfonos (tarea operativa, fuera del código).
+- El teléfono guarda sus horas sin zona (epoch ms) para que el cálculo no dependa de la zona configurada.
 - El tiempo de venta del mapa se calcula igual que hoy con esas horas (sin reaperturas: una venta local no
   tiene reaperturas en el server).
 
