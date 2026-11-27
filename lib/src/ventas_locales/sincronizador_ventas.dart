@@ -84,8 +84,10 @@ class SincronizadorVentas {
 
   Future<void> _unaVuelta() async {
     if (!_haySesion()) return;
+    final ahora = _ahoraEpochMs();
     final pendientes = (await _repo.listar())
         .where((v) => v.estado == EstadoVentaLocal.pendiente)
+        .where((v) => v.proximoIntentoEpochMs == null || ahora >= v.proximoIntentoEpochMs!)
         .toList()
       ..sort((a, b) => (a.finEpochMs ?? 0).compareTo(b.finEpochMs ?? 0));
     for (final venta in pendientes) {

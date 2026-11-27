@@ -127,11 +127,19 @@ class VentasLocalesRepositorio {
     _cambios.add(null);
   }
 
-  /// Usado por el sincronizador: el server respondió con error.
+  /// Usado por el sincronizador: el server respondió con error. El próximo
+  /// intento espera 1, 2, 4… minutos (tope 60) para no insistir cada 2 minutos
+  /// ni llenar Crashlytics con el mismo error.
   Future<void> registrarFalla(String uuid, String error) async {
     final actual = await _almacen.leer(uuid);
     if (actual == null) return;
-    await _guardar(actual.copyWith(intentos: actual.intentos + 1, ultimoError: error));
+    final intentos = actual.intentos + 1;
+    final minutos = min(60, 1 << min(intentos - 1, 6));
+    await _guardar(actual.copyWith(
+      intentos: intentos,
+      ultimoError: error,
+      proximoIntentoEpochMs: _ahoraEpochMs() + minutos * 60 * 1000,
+    ));
   }
 
   void _verificarQueNoSeEsteEnviando(String uuid) {

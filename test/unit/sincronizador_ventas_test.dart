@@ -36,6 +36,7 @@ void main() {
       },
       reportar: (e, st, uuid) => reportadas.add(uuid),
       haySesion: () => haySesion,
+      ahoraEpochMs: () => reloj,
     );
   });
 
@@ -147,5 +148,22 @@ void main() {
     await sync.enviarPendientes();
 
     expect((await repo.leer(uuid))!.intentos, 0);
+  });
+
+  test('tras un error del server espera antes de reintentar, cada vez más', () async {
+    final uuid = await pendiente();
+    respuesta = (v) async => throw Exception('Status: 500');
+
+    await sync.enviarPendientes(); // falla 1: espera 1 min
+    await sync.enviarPendientes(); // antes de 1 min: no se reintenta
+    expect(enviadas, hasLength(1));
+
+    reloj += 61 * 1000;
+    await sync.enviarPendientes(); // falla 2: espera 2 min
+    expect(enviadas, hasLength(2));
+    reloj += 61 * 1000;
+    await sync.enviarPendientes();
+    expect(enviadas, hasLength(2));
+    expect((await repo.leer(uuid))!.intentos, 2);
   });
 }

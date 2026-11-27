@@ -23,6 +23,9 @@ class VentaLocal {
   final int intentos;
   final String? ultimoError;
 
+  /// Tras un error del server no se reintenta antes de esta hora (espera creciente).
+  final int? proximoIntentoEpochMs;
+
   const VentaLocal({
     required this.uuid,
     required this.estado,
@@ -35,6 +38,7 @@ class VentaLocal {
     this.finLon,
     this.intentos = 0,
     this.ultimoError,
+    this.proximoIntentoEpochMs,
   });
 
   VentaLocal copyWith({
@@ -45,6 +49,7 @@ class VentaLocal {
     double? finLon,
     int? intentos,
     String? ultimoError,
+    int? proximoIntentoEpochMs,
   }) =>
       VentaLocal(
         uuid: uuid,
@@ -58,6 +63,7 @@ class VentaLocal {
         finLon: finLon ?? this.finLon,
         intentos: intentos ?? this.intentos,
         ultimoError: ultimoError ?? this.ultimoError,
+        proximoIntentoEpochMs: proximoIntentoEpochMs ?? this.proximoIntentoEpochMs,
       );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +78,7 @@ class VentaLocal {
         'finLon': finLon,
         'intentos': intentos,
         'ultimoError': ultimoError,
+        'proximoIntentoEpochMs': proximoIntentoEpochMs,
       };
 
   factory VentaLocal.fromJson(Map<String, dynamic> json) => VentaLocal(
@@ -86,5 +93,6 @@ class VentaLocal {
         finLon: (json['finLon'] as num?)?.toDouble(),
         intentos: json['intentos'] ?? 0,
         ultimoError: json['ultimoError'],
+        proximoIntentoEpochMs: json['proximoIntentoEpochMs'],
       );
 }
