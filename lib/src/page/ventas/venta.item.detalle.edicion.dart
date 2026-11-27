@@ -64,6 +64,10 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
   double _porcentajeILA = 0;
   double _porcentajeIVA = 0;
   bool _estaCargandoStock = false;
+
+  /// Sin señal se muestra el último stock conocido (el de la lista de
+  /// productos guardada en el teléfono), marcado como tal.
+  bool _stockSinConexion = false;
   int _listaPrecio = 1;
   double _precioLista1 = 0;
   double _precioLista2 = 0;
@@ -432,7 +436,8 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
                   ? 'Cargando...'
                   // Para numerados, _stockDisponible es un conteo de piezas (producto.pieces),
                   // no un peso -- mostrar la unidad del producto (p.ej. "KIL") sería engañoso.
-                  : '${formatNumber(_stockDisponible)} (${_esNumerado ? 'pz' : _unidadProducto})',
+                  : '${formatNumber(_stockDisponible)} (${_esNumerado ? 'pz' : _unidadProducto})'
+                      '${_stockSinConexion ? ' · sin conexión' : ''}',
               valueColor: _stockDisponible > 0 ? Colors.blueAccent : Colors.red,
               fontSize: 13,
             ),
@@ -654,8 +659,21 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
         // lista guardada en el teléfono; antes quedaba en null y al grabar
         // decía "No se pudo validar el producto".
         _mostrarError('No se pudo consultar el stock. Revisa la señal.');
+        final local = productoEnVenta;
+        if (local != null) {
+          final esNumerado = local.numbered;
+          _pesoPromedio = esNumerado ? await _productosProvider.obtenerPesoPromedioProducto(codigo) : 0;
+          if (!mounted) return;
+          setState(() {
+            _stockSinConexion = true;
+            _stockDisponible = esNumerado
+                ? (local.pieces - local.piezasVentas).toDouble()
+                : local.stock - local.stockVentas;
+          });
+        }
         return;
       }
+      _stockSinConexion = false;
       productoEnVenta = producto;
 
       {
