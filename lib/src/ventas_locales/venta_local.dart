@@ -1,13 +1,8 @@
 import 'package:dipalza_movil/src/model/venta_model.dart';
 
-/// Estado de una venta nueva que todavía solo existe en el teléfono.
-enum EstadoVentaLocal {
-  /// En curso: el vendedor la está armando.
-  borrador,
+import 'estado_venta_local.dart';
 
-  /// Finalizada en el teléfono, esperando enviarse al server.
-  pendiente,
-}
+export 'estado_venta_local.dart';
 
 /// Venta nueva armada en el teléfono (venta sin señal). Se envía completa al
 /// Finalizar; mientras tanto vive en SQLite y sobrevive a que el teléfono se

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dipalza_movil/src/model/venta_detalle_model.dart';
 import 'package:dipalza_movil/src/share/estado.venta.dart';
+import 'package:dipalza_movil/src/ventas_locales/estado_venta_local.dart';
 
 class VentaModel {
   VentaModel(
@@ -24,7 +25,9 @@ class VentaModel {
       this.total = 0,
       this.detalles = const [],
       this.estadoVenta = EstadoVenta.OPENED,
-      this.fechaHoraLista});
+      this.fechaHoraLista,
+      this.uuidLocal,
+      this.estadoLocal});
   int id;
   DateTime fecha;
 
@@ -50,6 +53,14 @@ class VentaModel {
   double total;
   List<VentaDetalleModel> detalles;
   EstadoVenta estadoVenta;
+
+  /// Venta nueva que todavía solo existe en el teléfono (venta sin señal):
+  /// su uuid y estado local. Null en las ventas que vienen del server.
+  /// No van en toMap(): el server no los conoce.
+  String? uuidLocal;
+  EstadoVentaLocal? estadoLocal;
+
+  bool get esLocal => uuidLocal != null;
 
   factory VentaModel.fromMap(Map<String, dynamic> json) => VentaModel(
       id: json["id"] == null ? 0 : json["id"],
