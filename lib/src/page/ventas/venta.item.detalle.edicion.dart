@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/utils/mensaje_error.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:dipalza_movil/src/share/app_routes.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:dipalza_movil/src/utils/alert_util.dart';
@@ -828,8 +829,11 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
           piezasDetalle: []);
       String json = ventaDetalleModelToJson(detalle);
       developer.log("Enviando a grabar detalle venta $json");
-      final VentaModel ventaModel =
-      await VentaProvider.ventaProvider.saveItemVenta(detalle);
+      final venta = widget.actualVenta;
+      // Venta armada en el teléfono: el producto se guarda ahí, sin server.
+      final VentaModel ventaModel = venta != null && venta.esLocal
+          ? await VentasLocalesRepositorio.instancia.guardarDetalle(venta.uuidLocal!, detalle)
+          : await VentaProvider.ventaProvider.saveItemVenta(detalle);
       if (!mounted) return;
       AppNavigator.pop(ventaModel);
     } catch (e, s) {
