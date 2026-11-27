@@ -9,6 +9,7 @@ import 'package:dipalza_movil/src/page/login/auth_gate.dart';
 import 'package:dipalza_movil/src/services/api_client.dart';
 import 'package:dipalza_movil/src/services/background_location_service.dart';
 import 'package:dipalza_movil/src/services/connectivity_service.dart';
+import 'package:dipalza_movil/src/ventas_locales/sincronizador_ventas.dart';
 import 'package:dipalza_movil/src/services/diagnostico_gps.dart';
 import 'package:dipalza_movil/src/services/locator.dart';
 import 'package:dipalza_movil/src/services/posicion_queue.dart';
@@ -340,6 +341,13 @@ class _MyAppState extends State<MyApp> {
       if (mounted) {
         _handleSessionExpired();
       }
+    });
+
+    // Ventas armadas sin señal: se envían solas al abrir la app, al volver la
+    // conexión y cada 2 minutos.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      SincronizadorVentas.instancia.iniciar(context.read<ConnectivityService>());
     });
   }
 
