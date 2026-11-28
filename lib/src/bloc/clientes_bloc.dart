@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:dipalza_movil/src/model/clientes_model.dart';
-import 'package:dipalza_movil/src/provider/cliente_provider.dart';
+import 'package:dipalza_movil/src/share/descarga_condicional.dart';
+import 'package:flutter/foundation.dart';
 import 'package:dipalza_movil/src/share/cached_list_store.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:rxdart/rxdart.dart';
@@ -14,7 +15,10 @@ class ClientesBloc {
 
   ClientesBloc._internal();
 
-  static const _ttl = Duration(minutes: 30);
+  DescargaCondicional _descarga = DescargaCondicional();
+
+  @visibleForTesting
+  set descarga(DescargaCondicional d) => _descarga = d;
 
   final _clientesController = BehaviorSubject<List<ClientesModel>>();
 
@@ -28,12 +32,11 @@ class ClientesBloc {
         fromJsonString: clientesModelFromJson,
       );
 
+  /// Emite lo guardado en el teléfono y siempre pregunta al server con el
+  /// ETag guardado: si no hubo cambios responde 304 y no se baja nada.
   Future<void> ensureFresh() async {
     final cached = await _store.read();
-    if (cached != null) {
-      _clientesController.sink.add(cached.items);
-      if (!cached.isStale(_ttl)) return;
-    }
+    if (cached != null) _clientesController.sink.add(cached.items);
     await _refrescarDesdeRed();
   }
 
@@ -56,10 +59,13 @@ class ClientesBloc {
   Future<void> _refrescarDesdeRed() async {
     final prefs = PreferenciasUsuario();
     try {
-      final lista = await ClientesProvider.clientesProvider
-          .obtenerListaClientes(prefs.vendedor, prefs.ruta);
+      final lista = await _descarga.lista<ClientesModel>(
+        ruta: '/api/clientes/vendedor',
+        query: {'codigoVendedor': prefs.vendedor},
+        store: _store,
+        desdeJson: ClientesModel.fromJson,
+      );
       _clientesController.sink.add(lista);
-      await _store.write(lista);
     } catch (error) {
       if (_clientesController.valueOrNull == null) {
         _clientesController.addError(error);
