@@ -1,61 +1,57 @@
 // src/bloc/condicion_venta_bloc.dart
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dipalza_movil/src/model/condicion_venta_model.dart';
 import 'package:dipalza_movil/src/provider/condicion_venta_provider.dart';
+import 'package:dipalza_movil/src/share/cached_list_store.dart';
 import 'package:rxdart/rxdart.dart';
 
-// MODIFICADO: Ya no es un Singleton, es una clase normal.
+/// Condiciones de venta (formas de pago). Vive toda la sesión (singleton en
+/// locator.dart). Se guardan en el teléfono para poder armar una venta sin
+/// señal (ver docs/superpowers/specs/2026-11-24-venta-sin-senal-design.md).
 class CondicionVentaBloc {
-  // El BehaviorSubject sigue siendo una excelente elección.
-  final _condicionVentaController =
-      BehaviorSubject<List<CondicionVentaModel>>();
+  final _condicionVentaController = BehaviorSubject<List<CondicionVentaModel>>();
+  final Future<List<CondicionVentaModel>> Function() _obtener;
+  final CachedListStore<CondicionVentaModel> _store;
 
-  // Streams y getters públicos se mantienen igual.
-  Stream<List<CondicionVentaModel>> get condicionVentaStream =>
-      _condicionVentaController.stream;
-  List<CondicionVentaModel> get listaCondicionVenta =>
-      _condicionVentaController.value;
+  CondicionVentaBloc({
+    Future<List<CondicionVentaModel>> Function()? obtener,
+    CachedListStore<CondicionVentaModel>? store,
+  })  : _obtener = obtener ?? CondicionVentaProvider.condicionVentaProvider.obtenerListaCondicionVenta,
+        _store = store ??
+            CachedListStore<CondicionVentaModel>(
+              key: 'cache_condiciones_venta',
+              toJsonString: (l) => json.encode(l.map((c) => c.toJson()).toList()),
+              fromJsonString: condicionVentasModelFromJson,
+            );
 
-  // MODIFICADO: El constructor ahora es público y simple.
-  CondicionVentaBloc() {
-    // La obtención de datos se sigue llamando al momento de la creación.
-    obtenerListaCondicionesVenta();
-  }
+  Stream<List<CondicionVentaModel>> get condicionVentaStream => _condicionVentaController.stream;
 
-  /// Devuelve la lista ya cacheada en memoria si existe (sin ir a red); solo
-  /// vuelve a pedirla si nunca se obtuvo con éxito (primera vez, o el
-  /// intento anterior falló). Evita repetir la consulta cada vez que se abre
-  /// la pantalla de nueva venta -- este bloc es un singleton (ver locator.dart)
-  /// que vive durante toda la sesión de la app.
+  /// Devuelve las condiciones ya obtenidas en esta sesión, sin ir a red. Si
+  /// no hay (o la última respuesta vino vacía, que es lo que devuelve el
+  /// provider cuando falla), las pide al server; si el server no responde,
+  /// usa las guardadas en el teléfono.
   Future<List<CondicionVentaModel>> ensureFresh() async {
-    if (_condicionVentaController.hasValue) {
-      return _condicionVentaController.value;
-    }
-    await obtenerListaCondicionesVenta();
-    if (!_condicionVentaController.hasValue && _condicionVentaController.hasError) {
-      throw _condicionVentaController.error;
-    }
-    return _condicionVentaController.valueOrNull ?? [];
-  }
+    final enMemoria = _condicionVentaController.valueOrNull;
+    if (enMemoria != null && enMemoria.isNotEmpty) return enMemoria;
 
-  Future<void> obtenerListaCondicionesVenta() async {
-    // Añadimos un try-catch por robustez.
+    List<CondicionVentaModel> lista;
     try {
-      final data = await CondicionVentaProvider.condicionVentaProvider
-          .obtenerListaCondicionVenta();
-      if (!_condicionVentaController.isClosed) {
-        _condicionVentaController.sink.add(data);
-      }
-    } catch (e) {
-      if (!_condicionVentaController.isClosed) {
-        _condicionVentaController.addError(e);
-      }
+      lista = await _obtener();
+    } catch (_) {
+      lista = [];
     }
+    if (lista.isNotEmpty) {
+      await _store.write(lista);
+    } else {
+      lista = (await _store.read())?.items ?? [];
+    }
+    if (!_condicionVentaController.isClosed) _condicionVentaController.add(lista);
+    return lista;
   }
 
-  // El método dispose es crucial. Provider nos ayudará a llamarlo.
   void dispose() {
     _condicionVentaController.close();
   }
