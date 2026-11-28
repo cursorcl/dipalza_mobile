@@ -84,4 +84,11 @@ void main() {
     expect(guardado!.items, ['a']);
     expect(guardado.etag, 'W/"1"');
   });
+
+  test('listaSiCambio devuelve null cuando el server responde 304', () async {
+    await store().write(['a'], etag: 'W/"1"');
+    final d = descarga((_) async => noCambio());
+
+    expect(await d.listaSiCambio<String>(ruta: '/api/x', store: store(), desdeJson: (m) => m['n'] as String), isNull);
+  });
 }

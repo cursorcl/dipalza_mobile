@@ -58,4 +58,27 @@ void main() {
     expect(ProductsBloc().productList.single.articulo, 'V');
     expect(ProductsBloc().productList.single.stock, 9);
   });
+
+  test('sin cambios no vuelve a emitir la lista', () async {
+    var primera = true;
+    responder((o) async {
+      if (!primera) return ResponseBody.fromString('', 304);
+      return o.path == '/api/productos/catalogo'
+          ? ResponseBody.fromString(jsonEncode([{'articulo': 'A', 'descripcion': 'QUESO', 'unidad': 'KG'}]), 200,
+              headers: {Headers.contentTypeHeader: [Headers.jsonContentType], 'etag': ['W/"c"']})
+          : ResponseBody.fromString(jsonEncode([{'articulo': 'A', 'stock': 3}]), 200,
+              headers: {Headers.contentTypeHeader: [Headers.jsonContentType], 'etag': ['W/"s"']});
+    });
+    await ProductsBloc().ensureFresh();
+    primera = false;
+    var emisiones = 0;
+    final sub = ProductsBloc().productsStream.skip(1).listen((_) => emisiones++);
+
+    await ProductsBloc().ensureFresh();
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+
+    expect(emisiones, 0);
+    expect(ProductsBloc().productList.single.stock, 3);
+  });
 }

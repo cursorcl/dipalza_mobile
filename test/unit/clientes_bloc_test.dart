@@ -63,13 +63,37 @@ void main() {
     expect(ClientesBloc().clientesList.map((c) => c.codigo), ['C1']);
   });
 
-  test('sin señal mantiene los guardados', () async {
-    await guardar([cliente('C2')]);
+  test('sin señal, al cambiar de vendedor muestra los clientes guardados del nuevo', () async {
+    await guardar([cliente('C1')]);
+    responder((_) async => ResponseBody.fromString('', 304));
+    await ClientesBloc().ensureFresh();
+
+    SharedPreferences.setMockInitialValues({'vendedor': '013'});
+    await PreferenciasUsuario().initPrefs();
+    await CachedListStore<ClientesModel>(
+      key: 'cache_clientes_013',
+      toJsonString: clientesModelToJson,
+      fromJsonString: clientesModelFromJson,
+    ).write([cliente('C2')]);
     responder((o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionError));
 
     await ClientesBloc().ensureFresh();
 
     expect(ClientesBloc().clientesList.map((c) => c.codigo), ['C2']);
+  });
+
+  test('sin señal, un vendedor sin clientes guardados no ve los del anterior', () async {
+    await guardar([cliente('C1')]);
+    responder((_) async => ResponseBody.fromString('', 304));
+    await ClientesBloc().ensureFresh();
+
+    SharedPreferences.setMockInitialValues({'vendedor': '014'});
+    await PreferenciasUsuario().initPrefs();
+    responder((o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionError));
+
+    await ClientesBloc().ensureFresh();
+
+    expect(ClientesBloc().clientesList, isEmpty);
   });
 
   test('con cambios reemplaza la lista', () async {
@@ -81,5 +105,19 @@ void main() {
     await ClientesBloc().ensureFresh();
 
     expect(ClientesBloc().clientesList.map((c) => c.codigo), ['C1', 'C3']);
+  });
+
+  test('sin cambios no vuelve a emitir la lista', () async {
+    await guardar([cliente('C1')]);
+    responder((_) async => ResponseBody.fromString('', 304));
+    await ClientesBloc().ensureFresh();
+    var emisiones = 0;
+    final sub = ClientesBloc().clientesStream.skip(1).listen((_) => emisiones++);
+
+    await ClientesBloc().ensureFresh();
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+
+    expect(emisiones, 0);
   });
 }

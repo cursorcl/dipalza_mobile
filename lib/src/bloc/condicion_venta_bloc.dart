@@ -42,11 +42,14 @@ class CondicionVentaBloc {
   Future<List<CondicionVentaModel>> refrescar() async {
     List<CondicionVentaModel> lista;
     try {
-      lista = await _descarga.lista<CondicionVentaModel>(
+      final nueva = await _descarga.listaSiCambio<CondicionVentaModel>(
         ruta: '/api/condicionventa',
         store: _store,
         desdeJson: CondicionVentaModel.fromJson,
       );
+      final enMemoria = _condicionVentaController.valueOrNull;
+      if (nueva == null && enMemoria != null && enMemoria.isNotEmpty) return enMemoria; // sin cambios
+      lista = nueva ?? (await _store.read())?.items ?? [];
     } catch (_) {
       lista = (await _store.read())?.items ?? [];
     }

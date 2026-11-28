@@ -62,6 +62,11 @@ class ProductsBloc {
   /// ETag guardado (catálogo y stock por separado): lo que no cambió
   /// responde 304 y no se baja.
   Future<void> ensureFresh() async {
+    if (!_productsController.hasValue) await _emitirLoGuardado();
+    await _refrescarDesdeRed();
+  }
+
+  Future<void> _emitirLoGuardado() async {
     final catalogo = await _storeCatalogo.read();
     if (catalogo != null) {
       final stock = await _storeStock.read();
@@ -70,7 +75,6 @@ class ProductsBloc {
       final completa = await _store.read();
       if (completa != null) _productsController.sink.add(completa.items);
     }
-    await _refrescarDesdeRed();
   }
 
   /// Usado por pull-to-refresh. Con ETag cuesta lo mismo que [ensureFresh].
@@ -78,7 +82,8 @@ class ProductsBloc {
 
   Future<void> _refrescarDesdeRed() async {
     try {
-      _productsController.sink.add(await _descargarCatalogoYStock());
+      final lista = await _descargarCatalogoYStock();
+      if (lista != null) _productsController.sink.add(lista);
     } catch (e) {
       if (_productsController.valueOrNull == null) {
         _productsController.addError(e);
@@ -86,20 +91,28 @@ class ProductsBloc {
     }
   }
 
-  Future<List<ProductosModel>> _descargarCatalogoYStock() async {
-    final List<ProductosModel> catalogo;
+  /// Devuelve la lista unida, o `null` si ni el catálogo ni el stock
+  /// cambiaron y ya hay una lista en memoria.
+  Future<List<ProductosModel>?> _descargarCatalogoYStock() async {
+    final List<ProductosModel>? catalogo;
     try {
-      catalogo = await _descarga.lista<ProductosModel>(
+      catalogo = await _descarga.listaSiCambio<ProductosModel>(
           ruta: '/api/productos/catalogo', store: _storeCatalogo, desdeJson: ProductosModel.fromJson);
     } on DioException catch (e) {
       if (e.response?.statusCode != 404) rethrow;
       // Server anterior a las consultas separadas: lista completa como antes.
-      return _descarga.lista<ProductosModel>(
+      final completa = await _descarga.listaSiCambio<ProductosModel>(
           ruta: '/api/productos', store: _store, desdeJson: ProductosModel.fromJson);
+      if (completa != null || _productsController.hasValue) return completa;
+      return (await _store.read())?.items;
     }
-    final stock = await _descarga.lista<ProductoStockModel>(
+    final stock = await _descarga.listaSiCambio<ProductoStockModel>(
         ruta: '/api/productos/stock', store: _storeStock, desdeJson: ProductoStockModel.fromJson);
-    return unirCatalogoYStock(catalogo, stock);
+    if (catalogo == null && stock == null && _productsController.hasValue) return null;
+    return unirCatalogoYStock(
+      catalogo ?? (await _storeCatalogo.read())?.items ?? [],
+      stock ?? (await _storeStock.read())?.items ?? [],
+    );
   }
 
   /// Busca y devuelve una LISTA de productos que coincidan con el término.

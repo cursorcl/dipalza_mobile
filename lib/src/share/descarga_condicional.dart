@@ -14,7 +14,21 @@ class DescargaCondicional {
 
   Dio get _cliente => _dio ?? ApiClient().dio;
 
+  /// Devuelve la lista vigente: la nueva si cambió, o la guardada si el
+  /// server respondió 304.
   Future<List<M>> lista<M>({
+    required String ruta,
+    Map<String, dynamic>? query,
+    required CachedListStore<M> store,
+    required M Function(Map<String, dynamic>) desdeJson,
+  }) async {
+    final nueva = await listaSiCambio<M>(ruta: ruta, query: query, store: store, desdeJson: desdeJson);
+    return nueva ?? (await store.read())!.items;
+  }
+
+  /// Como [lista], pero devuelve `null` si el server respondió 304 (no hubo
+  /// cambios), para no volver a avisar a las pantallas lo mismo.
+  Future<List<M>?> listaSiCambio<M>({
     required String ruta,
     Map<String, dynamic>? query,
     required CachedListStore<M> store,
@@ -32,7 +46,7 @@ class DescargaCondicional {
     );
     if (respuesta.statusCode == 304 && guardado != null) {
       await store.marcarRevisado();
-      return guardado.items;
+      return null;
     }
     final items = (respuesta.data as List).map((e) => desdeJson(e as Map<String, dynamic>)).toList();
     await store.write(items, etag: respuesta.headers.value('etag'));
