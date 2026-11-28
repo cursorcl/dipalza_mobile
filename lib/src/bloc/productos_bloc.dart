@@ -1,7 +1,11 @@
 import 'dart:async';
 
 import 'package:dipalza_movil/src/model/producto_model.dart';
-import 'package:dipalza_movil/src/provider/productos_provider.dart';
+import 'package:dio/dio.dart';
+import 'package:dipalza_movil/src/bloc/unir_catalogo_stock.dart';
+import 'package:dipalza_movil/src/model/producto_stock_model.dart';
+import 'package:dipalza_movil/src/share/descarga_condicional.dart';
+import 'package:flutter/foundation.dart';
 import 'package:dipalza_movil/src/share/cached_list_store.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -9,13 +13,30 @@ class ProductsBloc {
   static final ProductsBloc _singleton = new ProductsBloc._internal();
   final _productsController = BehaviorSubject<List<ProductosModel>>();
 
-  static const _ttl = Duration(minutes: 15);
-
+  /// Lista completa (`GET /api/productos`): solo se usa si el server todavía
+  /// no tiene las consultas de catálogo y stock por separado.
   final _store = CachedListStore<ProductosModel>(
     key: 'cache_productos_list',
     toJsonString: productosModelToJson,
     fromJsonString: productosModelFromJson,
   );
+
+  final _storeCatalogo = CachedListStore<ProductosModel>(
+    key: 'cache_productos_catalogo',
+    toJsonString: productosModelToJson,
+    fromJsonString: productosModelFromJson,
+  );
+
+  final _storeStock = CachedListStore<ProductoStockModel>(
+    key: 'cache_productos_stock',
+    toJsonString: productosStockToJson,
+    fromJsonString: productosStockFromJson,
+  );
+
+  DescargaCondicional _descarga = DescargaCondicional();
+
+  @visibleForTesting
+  set descarga(DescargaCondicional d) => _descarga = d;
 
   // --- 1. AÑADIMOS UN FUTURE PARA CONTROLAR LA CARGA INICIAL ---
   late Future<void> _initialLoad;
@@ -37,31 +58,48 @@ class ProductsBloc {
   // Obtiene el valor que recuerda _productosController.
   List<ProductosModel> get productList => _productsController.value;
 
-  /// TTL-aware: si hay caché lo emite de inmediato; si está vencido (o no
-  /// había caché), refresca desde la red en segundo plano.
+  /// Emite lo guardado en el teléfono y siempre pregunta al server con el
+  /// ETag guardado (catálogo y stock por separado): lo que no cambió
+  /// responde 304 y no se baja.
   Future<void> ensureFresh() async {
-    final cached = await _store.read();
-    if (cached != null) {
-      _productsController.sink.add(cached.items);
-      if (!cached.isStale(_ttl)) return;
+    final catalogo = await _storeCatalogo.read();
+    if (catalogo != null) {
+      final stock = await _storeStock.read();
+      _productsController.sink.add(unirCatalogoYStock(catalogo.items, stock?.items ?? []));
+    } else {
+      final completa = await _store.read();
+      if (completa != null) _productsController.sink.add(completa.items);
     }
     await _refrescarDesdeRed();
   }
 
-  /// Bypassa el TTL: siempre refresca desde la red. Usado por pull-to-refresh.
+  /// Usado por pull-to-refresh. Con ETag cuesta lo mismo que [ensureFresh].
   Future<void> forceRefresh() => _refrescarDesdeRed();
 
   Future<void> _refrescarDesdeRed() async {
     try {
-      final lista =
-          await ProductosProvider.productosProvider.obtenerListaProductos();
-      _productsController.sink.add(lista);
-      await _store.write(lista);
+      _productsController.sink.add(await _descargarCatalogoYStock());
     } catch (e) {
       if (_productsController.valueOrNull == null) {
         _productsController.addError(e);
       }
     }
+  }
+
+  Future<List<ProductosModel>> _descargarCatalogoYStock() async {
+    final List<ProductosModel> catalogo;
+    try {
+      catalogo = await _descarga.lista<ProductosModel>(
+          ruta: '/api/productos/catalogo', store: _storeCatalogo, desdeJson: ProductosModel.fromJson);
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      // Server anterior a las consultas separadas: lista completa como antes.
+      return _descarga.lista<ProductosModel>(
+          ruta: '/api/productos', store: _store, desdeJson: ProductosModel.fromJson);
+    }
+    final stock = await _descarga.lista<ProductoStockModel>(
+        ruta: '/api/productos/stock', store: _storeStock, desdeJson: ProductoStockModel.fromJson);
+    return unirCatalogoYStock(catalogo, stock);
   }
 
   /// Busca y devuelve una LISTA de productos que coincidan con el término.
