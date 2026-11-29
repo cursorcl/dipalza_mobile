@@ -63,6 +63,21 @@ void main() {
 
       expect(await store.read(), isNull);
     });
+
+    test('write con etag lo devuelve al leer', () async {
+      final store = buildStore();
+      await store.write(['a'], etag: 'W/"1"');
+
+      expect((await store.read())!.etag, 'W/"1"');
+    });
+
+    test('write sin etag borra el anterior', () async {
+      final store = buildStore();
+      await store.write(['a'], etag: 'W/"1"');
+      await store.write(['b']);
+
+      expect((await store.read())!.etag, isNull);
+    });
   });
 
   group('CachedListEntry.isStale', () {

@@ -31,6 +31,11 @@ Future<ResponseBody> _respuesta401(RequestOptions o) async =>
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });
 
+Future<ResponseBody> _respuesta500(RequestOptions o) async =>
+    ResponseBody.fromString('{}', 500, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final secureStorage = SecureStorageStub();
@@ -89,6 +94,20 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(expiradas, 0);
+      await sub.cancel();
+    });
+
+    test('si el server falla (500) al renovar, no se avisa sesión expirada', () async {
+      var expiradas = 0;
+      final sub = api.onSessionExpired.listen((_) => expiradas++);
+      api.dio.httpClientAdapter = _Adaptador(_respuesta401);
+      api.dioRefresh.httpClientAdapter = _Adaptador(_respuesta500);
+
+      await expectLater(api.dio.get('/api/ventas'), throwsA(isA<DioException>()));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(expiradas, 0);
+      expect(prefs.refreshToken, 'refresh');
       await sub.cancel();
     });
 
