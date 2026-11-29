@@ -1,3 +1,10 @@
+## [2.21.1](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.0...v2.21.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* la app ya no se queda colgada cuando falla el reintento después de renovar la sesión ([#83](https://github.com/cursorcl/dipalza_mobile/issues/83)) ([ae95d6c](https://github.com/cursorcl/dipalza_mobile/commit/ae95d6cd7c9bf8c2c22feb79cbe96382c81cae62))
+
 # [2.21.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.20.2...v2.21.0) (2026-11-29)
 
 
