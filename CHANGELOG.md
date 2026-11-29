@@ -1,3 +1,10 @@
+# [2.21.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.20.2...v2.21.0) (2026-11-29)
+
+
+### Features
+
+* datos maestros livianos (ETag cada 5 minutos, catálogo y stock por separado) ([#82](https://github.com/cursorcl/dipalza_mobile/issues/82)) ([769d257](https://github.com/cursorcl/dipalza_mobile/commit/769d25759eb971758e0cc5c4cd3468ac4923c79c))
+
 ## [2.20.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.20.1...v2.20.2) (2026-11-29)
 
 
