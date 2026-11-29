@@ -83,8 +83,17 @@ class ApiClient {
             if (renovacion.exitoso) {
               final options = e.requestOptions;
               options.headers['Authorization'] = 'Bearer ${pref.access_token}';
-              final response = await dio.fetch(options);
-              return handler.resolve(response);
+              // El reintento va por fuera de los interceptores: `dio` usa
+              // QueuedInterceptorsWrapper, y si el reintento vuelve a fallar
+              // su onError queda en la cola detrás de este mismo onError, que
+              // lo está esperando -> la request (y toda request que falle
+              // después) queda colgada para siempre.
+              try {
+                final response = await _dioReintento().fetch(options);
+                return handler.resolve(response);
+              } on DioException catch (errorReintento) {
+                return handler.next(errorReintento);
+              }
             } else if (renovacion.sinConexion) {
               // Sin señal no se pudo renovar: la request falla, pero la
               // sesión sigue; se renovará cuando vuelva la conexión.
@@ -104,6 +113,10 @@ class ApiClient {
       },
     ));
   }
+
+  /// Dio sin interceptores, con la misma configuración y conexión que [dio],
+  /// para reintentar una request después de renovar la sesión.
+  Dio _dioReintento() => Dio(dio.options)..httpClientAdapter = dio.httpClientAdapter;
 
   Future<RenovarTokenResultado> _refreshTokenIfNeeded() async {
     if (_isRefreshing) {

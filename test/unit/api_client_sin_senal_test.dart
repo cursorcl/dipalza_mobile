@@ -36,6 +36,11 @@ Future<ResponseBody> _respuesta500(RequestOptions o) async =>
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });
 
+Future<ResponseBody> _renovacionOk(RequestOptions o) async =>
+    ResponseBody.fromString('{"accessToken":"nuevo","refreshToken":"refresh-nuevo"}', 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final secureStorage = SecureStorageStub();
@@ -122,6 +127,41 @@ void main() {
 
       expect(expiradas, 1);
       await sub.cancel();
+    });
+  });
+
+  group('reintento tras renovar', () {
+    test('si el reintento funciona, la request devuelve la respuesta con el token nuevo', () async {
+      api.dio.httpClientAdapter = _Adaptador((o) async => o.headers['Authorization'] == 'Bearer nuevo'
+          ? ResponseBody.fromString('{"ok":true}', 200, headers: {Headers.contentTypeHeader: [Headers.jsonContentType]})
+          : await _respuesta401(o));
+      api.dioRefresh.httpClientAdapter = _Adaptador(_renovacionOk);
+
+      final r = await api.dio.get('/api/productos/162').timeout(const Duration(seconds: 5));
+
+      expect(r.data['ok'], isTrue);
+      expect(prefs.access_token, 'nuevo');
+    });
+
+    test('si el reintento vuelve a fallar, la request termina con error y no se queda colgada', () async {
+      api.dio.httpClientAdapter = _Adaptador(_respuesta401);
+      api.dioRefresh.httpClientAdapter = _Adaptador(_renovacionOk);
+
+      final resultado = api.dio.get('/api/productos/162').then((_) => 'ok', onError: (_) => 'error');
+
+      expect(await resultado.timeout(const Duration(seconds: 5), onTimeout: () => 'colgada'), 'error');
+    });
+
+    test('después de un reintento fallido, las requests siguientes siguen funcionando', () async {
+      api.dio.httpClientAdapter = _Adaptador(_respuesta401);
+      api.dioRefresh.httpClientAdapter = _Adaptador(_renovacionOk);
+      await api.dio.get('/api/productos/162').then((_) {}, onError: (_) {}).timeout(const Duration(seconds: 5), onTimeout: () {});
+
+      api.dio.httpClientAdapter = _Adaptador((o) async => ResponseBody.fromString('{"ok":true}', 200,
+          headers: {Headers.contentTypeHeader: [Headers.jsonContentType]}));
+      final otra = api.dio.get('/api/ventas').then((r) => 'ok', onError: (_) => 'error');
+
+      expect(await otra.timeout(const Duration(seconds: 5), onTimeout: () => 'colgada'), 'ok');
     });
   });
 }
