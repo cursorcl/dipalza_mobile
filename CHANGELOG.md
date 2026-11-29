@@ -1,3 +1,10 @@
+## [2.20.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.20.1...v2.20.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* sin señal la app ya no borra la sesión ni deja al vendedor en el login ([#79](https://github.com/cursorcl/dipalza_mobile/issues/79)) ([7b3db22](https://github.com/cursorcl/dipalza_mobile/commit/7b3db22ed3115281ac970a04c8314e82a419972f))
+
 ## [2.20.1](https://github.com/cursorcl/dipalza_mobile/compare/v2.20.0...v2.20.1) (2026-11-22)
 
 
