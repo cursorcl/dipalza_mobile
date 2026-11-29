@@ -1,6 +1,7 @@
 import 'dart:developer';
 
 import 'package:dipalza_movil/src/model/producto_model.dart';
+import 'package:dipalza_movil/src/share/peso_promedio_guardado.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_client.dart';
@@ -42,10 +43,11 @@ class ProductosProvider {
   }
 
   /// Peso promedio de un producto numerado. Con señal se consulta al server y
-  /// se guarda en el teléfono; sin señal se usa el último guardado (venta sin
-  /// señal), o 0 si nunca se consultó.
+  /// se guarda en el teléfono; sin señal se usa el último guardado, que
+  /// también llega con cada descarga del stock (venta sin señal), o 0 si no
+  /// hay ninguno.
   Future<double> obtenerPesoPromedioProducto(String code) async {
-    final clave = 'peso_promedio_$code';
+    final clave = clavePesoPromedio(code);
     try {
       final response = await _dio.get('/api/numerados/pesopromedio/$code');
       log('Response data: ${response.data}', name: 'ProductosProvider');

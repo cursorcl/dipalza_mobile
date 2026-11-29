@@ -9,12 +9,17 @@ class ProductoStockModel {
   final double stockVentas;
   final double piezasVentas;
 
+  /// Peso promedio de las piezas que quedan (numerados); `null` si el server
+  /// no lo manda.
+  final double? pesoPromedio;
+
   ProductoStockModel({
     required this.articulo,
     required this.stock,
     required this.pieces,
     required this.stockVentas,
     required this.piezasVentas,
+    this.pesoPromedio,
   });
 
   static double _num(Object? v) => v == null ? 0 : (v as num).toDouble();
@@ -25,6 +30,7 @@ class ProductoStockModel {
         pieces: _num(json['pieces']),
         stockVentas: _num(json['stockVentas']),
         piezasVentas: _num(json['piezasVentas']),
+        pesoPromedio: (json['pesoPromedio'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -33,6 +39,7 @@ class ProductoStockModel {
         'pieces': pieces,
         'stockVentas': stockVentas,
         'piezasVentas': piezasVentas,
+        'pesoPromedio': pesoPromedio,
       };
 }
 

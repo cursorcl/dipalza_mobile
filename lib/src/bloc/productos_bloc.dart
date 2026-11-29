@@ -7,6 +7,7 @@ import 'package:dipalza_movil/src/model/producto_stock_model.dart';
 import 'package:dipalza_movil/src/share/descarga_condicional.dart';
 import 'package:flutter/foundation.dart';
 import 'package:dipalza_movil/src/share/cached_list_store.dart';
+import 'package:dipalza_movil/src/share/peso_promedio_guardado.dart';
 import 'package:rxdart/rxdart.dart';
 
 class ProductsBloc {
@@ -108,6 +109,7 @@ class ProductsBloc {
     }
     final stock = await _descarga.listaSiCambio<ProductoStockModel>(
         ruta: '/api/productos/stock', store: _storeStock, desdeJson: ProductoStockModel.fromJson);
+    if (stock != null) await guardarPesosPromedio(stock);
     if (catalogo == null && stock == null && _productsController.hasValue) return null;
     return unirCatalogoYStock(
       catalogo ?? (await _storeCatalogo.read())?.items ?? [],

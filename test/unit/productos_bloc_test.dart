@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dipalza_movil/src/bloc/productos_bloc.dart';
 import 'package:dipalza_movil/src/share/descarga_condicional.dart';
+import 'package:dipalza_movil/src/share/peso_promedio_guardado.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -80,5 +81,15 @@ void main() {
 
     expect(emisiones, 0);
     expect(ProductsBloc().productList.single.stock, 3);
+  });
+
+  test('el peso promedio del stock queda guardado para vender numerados sin señal', () async {
+    responder((o) async => o.path == '/api/productos/catalogo'
+        ? json200([{'articulo': 'N', 'descripcion': 'JAMON', 'unidad': 'KG', 'numbered': true}])
+        : json200([{'articulo': 'N', 'stock': 10, 'pieces': 4, 'pesoPromedio': 2.5}]));
+
+    await ProductsBloc().ensureFresh();
+
+    expect((await SharedPreferences.getInstance()).getDouble(clavePesoPromedio('N')), 2.5);
   });
 }
