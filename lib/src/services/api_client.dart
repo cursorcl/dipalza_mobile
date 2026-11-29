@@ -200,10 +200,12 @@ class ApiClient {
   }
 
   /// Sin respuesta del server (sin señal, server inalcanzable, tiempo
-  /// agotado): no se sabe si la sesión es válida, así que no hay que cerrarla.
-  /// Una respuesta de error del server (401, 403...) sí es un rechazo.
+  /// agotado) o con una falla del propio server (5xx): no se sabe si la
+  /// sesión es válida, así que no hay que cerrarla. Solo un rechazo del
+  /// server (401, 403...) cierra la sesión.
   static bool _esFallaDeRed(Object e) =>
-      e is TimeoutException || (e is DioException && e.response == null);
+      e is TimeoutException ||
+      (e is DioException && (e.response == null || (e.response!.statusCode ?? 0) >= 500));
 
   Future<void> logout() async {
     pref.borrarCredenciales();
