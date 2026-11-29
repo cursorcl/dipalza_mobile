@@ -1,5 +1,6 @@
 import 'dart:developer' as developer;
 
+import 'package:dipalza_movil/src/share/subtotal_item.dart';
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/utils/mensaje_error.dart';
@@ -751,7 +752,8 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
   void _recalcularTotal() {
     final cantidad = double.tryParse(_cantidadController.text) ?? 0;
     final porcentajeDescuento = double.tryParse(_descuentoController.text) ?? 0;
-    final subtotal = cantidad * _precioUnitario;
+    final subtotal = subtotalItem(
+        cantidad: cantidad, precioUnitario: _precioUnitario, esNumerado: _esNumerado, pesoPromedio: _pesoPromedio);
     final descuentoMonto = subtotal * (porcentajeDescuento / 100);
     final total = subtotal - descuentoMonto;
 
@@ -801,7 +803,8 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
 
       // MODIFICADO: Se usa el _precioUnitario del estado, que respeta la selección del usuario.
       // Se elimina el recálculo redundante.
-      final subtotal = (_esNumerado ? _pesoTotal : cantidad) * _precioUnitario;
+      final subtotal = subtotalItem(
+          cantidad: cantidad, precioUnitario: _precioUnitario, esNumerado: _esNumerado, pesoPromedio: _pesoPromedio);
       final totalDescuento = subtotal * (porcentajeDescuento / 100);
       final total = subtotal - totalDescuento;
 

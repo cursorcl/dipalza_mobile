@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dipalza_movil/src/model/condicion_venta_model.dart';
-import 'package:dipalza_movil/src/provider/condicion_venta_provider.dart';
+import 'package:dipalza_movil/src/share/descarga_condicional.dart';
 import 'package:dipalza_movil/src/share/cached_list_store.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -13,13 +13,13 @@ import 'package:rxdart/rxdart.dart';
 /// señal (ver docs/superpowers/specs/2026-11-24-venta-sin-senal-design.md).
 class CondicionVentaBloc {
   final _condicionVentaController = BehaviorSubject<List<CondicionVentaModel>>();
-  final Future<List<CondicionVentaModel>> Function() _obtener;
+  final DescargaCondicional _descarga;
   final CachedListStore<CondicionVentaModel> _store;
 
   CondicionVentaBloc({
-    Future<List<CondicionVentaModel>> Function()? obtener,
+    DescargaCondicional? descarga,
     CachedListStore<CondicionVentaModel>? store,
-  })  : _obtener = obtener ?? CondicionVentaProvider.condicionVentaProvider.obtenerListaCondicionVenta,
+  })  : _descarga = descarga ?? DescargaCondicional(),
         _store = store ??
             CachedListStore<CondicionVentaModel>(
               key: 'cache_condiciones_venta',
@@ -30,22 +30,27 @@ class CondicionVentaBloc {
   Stream<List<CondicionVentaModel>> get condicionVentaStream => _condicionVentaController.stream;
 
   /// Devuelve las condiciones ya obtenidas en esta sesión, sin ir a red. Si
-  /// no hay (o la última respuesta vino vacía, que es lo que devuelve el
-  /// provider cuando falla), las pide al server; si el server no responde,
-  /// usa las guardadas en el teléfono.
+  /// no hay, las pide al server ([refrescar]).
   Future<List<CondicionVentaModel>> ensureFresh() async {
     final enMemoria = _condicionVentaController.valueOrNull;
     if (enMemoria != null && enMemoria.isNotEmpty) return enMemoria;
+    return refrescar();
+  }
 
+  /// Pregunta siempre al server con el ETag guardado (304 si no cambió).
+  /// Si el server no responde, usa las guardadas en el teléfono.
+  Future<List<CondicionVentaModel>> refrescar() async {
     List<CondicionVentaModel> lista;
     try {
-      lista = await _obtener();
+      final nueva = await _descarga.listaSiCambio<CondicionVentaModel>(
+        ruta: '/api/condicionventa',
+        store: _store,
+        desdeJson: CondicionVentaModel.fromJson,
+      );
+      final enMemoria = _condicionVentaController.valueOrNull;
+      if (nueva == null && enMemoria != null && enMemoria.isNotEmpty) return enMemoria; // sin cambios
+      lista = nueva ?? (await _store.read())?.items ?? [];
     } catch (_) {
-      lista = [];
-    }
-    if (lista.isNotEmpty) {
-      await _store.write(lista);
-    } else {
       lista = (await _store.read())?.items ?? [];
     }
     if (!_condicionVentaController.isClosed) _condicionVentaController.add(lista);
