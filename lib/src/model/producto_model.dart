@@ -72,7 +72,7 @@ class ProductosModel {
         "unidad": unidad,
         "stock": stock,
         "numbered": numbered,
-        "numerados": numeradosModelToJson(numerados),
+        "numerados": numerados.map((n) => n.toJson()).toList(),
         "codigoila": codigoila,
         "pieces": pieces,
         "stockVentas": stockVentas,

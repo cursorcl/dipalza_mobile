@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dipalza_movil/src/ventas_locales/cierre_sesion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -596,6 +597,8 @@ class _ConfiguracionPageState extends State<ConfiguracionPage> {
               leading: const Icon(Icons.logout),
               title: const Text('Cerrar sesión'),
               onTap: () async {
+                if (!await puedeCerrarSesion(context)) return;
+                if (!context.mounted) return;
                 final salir = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(

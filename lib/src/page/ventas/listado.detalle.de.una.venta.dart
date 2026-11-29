@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/page/ventas/venta.item.detelle.view.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
@@ -7,6 +9,8 @@ import 'package:dipalza_movil/src/utils/utils.dart';
 import 'package:dipalza_movil/src/utils/mensaje_error.dart';
 import 'package:dipalza_movil/src/widget/error_carga.widget.dart';
 import 'package:dipalza_movil/src/widget/recarga_al_volver_conexion.dart';
+import 'package:dipalza_movil/src/ventas_locales/sincronizador_ventas.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -21,8 +25,17 @@ class ListadoDetalleDeUnaVentaPage extends StatefulWidget {
   final VentaModel ventaModel;
   final bool esEdicion;
 
+  /// Para ventas armadas en el teléfono (venta sin señal); por defecto, los
+  /// de la app. Se inyectan en los tests.
+  final VentasLocalesRepositorio? repositorioLocal;
+  final Future<void> Function()? enviarPendientes;
+
   const ListadoDetalleDeUnaVentaPage(
-      {Key? key, required this.ventaModel, this.esEdicion = false})
+      {Key? key,
+      required this.ventaModel,
+      this.esEdicion = false,
+      this.repositorioLocal,
+      this.enviarPendientes})
       : super(key: key);
 
   @override
@@ -43,6 +56,9 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
   late VentaModel _venta;
   int cantidadVentas = 0;
   bool _finalizando = false;
+
+  VentasLocalesRepositorio get _local =>
+      widget.repositorioLocal ?? VentasLocalesRepositorio.instancia;
 
   @override
   void initState() {
@@ -95,7 +111,8 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: _venta.id != -1
+            // Una venta local (armada en el teléfono) tiene id -1 pero sí tiene productos.
+            child: _venta.id != -1 || _venta.esLocal
                 ? RefreshIndicator(
                     onRefresh: _cargarDetalles,
                     // El hijo del RefreshIndicator es tu lista
@@ -249,6 +266,13 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
   Future<void> _finalizarVenta() async {
     setState(() => _finalizando = true);
     try {
+      if (_venta.esLocal) {
+        // Queda pendiente en el teléfono y se envía sola (ahora si hay señal).
+        await _local.finalizar(_venta.uuidLocal!);
+        unawaited((widget.enviarPendientes ?? SincronizadorVentas.instancia.enviarPendientes)());
+        AppNavigator.popUntilFirst();
+        return;
+      }
       _venta = await VentaProvider.ventaProvider
           .cambiarEstadoVenta(_venta, EstadoVenta.FINISHED);
       AppNavigator.popUntilFirst();
@@ -291,7 +315,11 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
                 final messenger = ScaffoldMessenger.of(this.context);
                 Navigator.of(ctx).pop();
                 try {
-                  await VentaProvider.ventaProvider.removeItemVenta(item.id);
+                  if (_venta.esLocal) {
+                    _venta = await _local.eliminarDetalle(_venta.uuidLocal!, item.id);
+                  } else {
+                    await VentaProvider.ventaProvider.removeItemVenta(item.id);
+                  }
                 } catch (e) {
                   if (!mounted) return;
                   messenger.showSnackBar(SnackBar(
@@ -314,8 +342,9 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
       _errorCargaDetalles = null;
     });
     try {
-      final detalles = await VentaProvider.ventaProvider
-          .obtenerListaVentasDetalle(_venta.id);
+      final detalles = _venta.esLocal
+          ? (await _local.leer(_venta.uuidLocal!))?.venta.detalles ?? <VentaDetalleModel>[]
+          : await VentaProvider.ventaProvider.obtenerListaVentasDetalle(_venta.id);
       if (!mounted) return;
       setState(() {
         _detalles = detalles;

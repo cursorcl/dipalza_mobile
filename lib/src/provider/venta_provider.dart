@@ -9,6 +9,7 @@ import 'package:dipalza_movil/src/provider/sin_conexion_exception.dart';
 import 'package:dipalza_movil/src/provider/venta_rechazada_exception.dart';
 import 'package:dipalza_movil/src/share/estado.venta.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
+import 'package:dipalza_movil/src/ventas_locales/venta_local.dart';
 
 import '../model/numerado_model.dart';
 import '../services/api_client.dart';
@@ -26,6 +27,35 @@ class VentaProvider {
   }
 
   /* ================= GRABAR =================== */
+
+  /// Envía completa una venta armada en el teléfono (venta sin señal). El
+  /// server es idempotente por uuid: reenviar la misma venta no la duplica.
+  /// [envioEpochMs] es la hora del teléfono ahora; el server la usa para
+  /// corregir las horas de inicio y fin a su reloj.
+  Future<VentaModel> enviarVentaCompleta(VentaLocal local, {required int envioEpochMs}) async {
+    final venta = local.venta.toMap()
+      ..['id'] = -1
+      ..['detalles'] = local.venta.detalles.map((d) => d.toJson()..['id'] = -1..['ventaId'] = -1).toList();
+    try {
+      final response = await _dio.post('/api/ventas/completa', data: jsonEncode({
+        'uuid': local.uuid,
+        'venta': venta,
+        'inicioEpochMs': local.inicioEpochMs,
+        'inicioLat': local.inicioLat,
+        'inicioLon': local.inicioLon,
+        'finEpochMs': local.finEpochMs,
+        'finLat': local.finLat,
+        'finLon': local.finLon,
+        'envioEpochMs': envioEpochMs,
+      }));
+      return VentaModel.fromMap(response.data);
+    } on DioException catch (e) {
+      final sinConexion = SinConexionException.desde(e);
+      if (sinConexion != null) throw sinConexion;
+      throw Exception('El server rechazó la venta ${local.uuid}. '
+          'Status: ${e.response?.statusCode}, Data: ${e.response?.data}');
+    }
+  }
 
   Future<VentaModel> saveVentaEncabezado(VentaModel ventaModel) async {
     try {

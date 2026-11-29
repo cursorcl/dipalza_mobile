@@ -1,3 +1,4 @@
+import 'package:dipalza_movil/src/ventas_locales/precarga_datos_venta.dart';
 // ignore_for_file: unused_import
 
 import 'dart:async';
@@ -49,6 +50,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Deja clientes, productos y condiciones en el teléfono para vender sin señal.
+    unawaited(PrecargaDatosVenta.instancia.precargar());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await solicitarPermisoUbicacionSiempre(context);

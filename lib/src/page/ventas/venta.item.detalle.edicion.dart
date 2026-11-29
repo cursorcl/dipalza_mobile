@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/utils/mensaje_error.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:dipalza_movil/src/share/app_routes.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:dipalza_movil/src/utils/alert_util.dart';
@@ -63,6 +64,10 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
   double _porcentajeILA = 0;
   double _porcentajeIVA = 0;
   bool _estaCargandoStock = false;
+
+  /// Sin señal se muestra el último stock conocido (el de la lista de
+  /// productos guardada en el teléfono), marcado como tal.
+  bool _stockSinConexion = false;
   int _listaPrecio = 1;
   double _precioLista1 = 0;
   double _precioLista2 = 0;
@@ -431,7 +436,8 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
                   ? 'Cargando...'
                   // Para numerados, _stockDisponible es un conteo de piezas (producto.pieces),
                   // no un peso -- mostrar la unidad del producto (p.ej. "KIL") sería engañoso.
-                  : '${formatNumber(_stockDisponible)} (${_esNumerado ? 'pz' : _unidadProducto})',
+                  : '${formatNumber(_stockDisponible)} (${_esNumerado ? 'pz' : _unidadProducto})'
+                      '${_stockSinConexion ? ' · sin conexión' : ''}',
               valueColor: _stockDisponible > 0 ? Colors.blueAccent : Colors.red,
               fontSize: 13,
             ),
@@ -653,8 +659,21 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
         // lista guardada en el teléfono; antes quedaba en null y al grabar
         // decía "No se pudo validar el producto".
         _mostrarError('No se pudo consultar el stock. Revisa la señal.');
+        final local = productoEnVenta;
+        if (local != null) {
+          final esNumerado = local.numbered;
+          _pesoPromedio = esNumerado ? await _productosProvider.obtenerPesoPromedioProducto(codigo) : 0;
+          if (!mounted) return;
+          setState(() {
+            _stockSinConexion = true;
+            _stockDisponible = esNumerado
+                ? (local.pieces - local.piezasVentas).toDouble()
+                : local.stock - local.stockVentas;
+          });
+        }
         return;
       }
+      _stockSinConexion = false;
       productoEnVenta = producto;
 
       {
@@ -828,8 +847,11 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
           piezasDetalle: []);
       String json = ventaDetalleModelToJson(detalle);
       developer.log("Enviando a grabar detalle venta $json");
-      final VentaModel ventaModel =
-      await VentaProvider.ventaProvider.saveItemVenta(detalle);
+      final venta = widget.actualVenta;
+      // Venta armada en el teléfono: el producto se guarda ahí, sin server.
+      final VentaModel ventaModel = venta != null && venta.esLocal
+          ? await VentasLocalesRepositorio.instancia.guardarDetalle(venta.uuidLocal!, detalle)
+          : await VentaProvider.ventaProvider.saveItemVenta(detalle);
       if (!mounted) return;
       AppNavigator.pop(ventaModel);
     } catch (e, s) {
