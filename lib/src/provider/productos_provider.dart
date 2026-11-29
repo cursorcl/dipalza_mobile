@@ -1,6 +1,7 @@
 import 'dart:developer';
 
 import 'package:dipalza_movil/src/model/producto_model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/api_client.dart';
 
@@ -40,21 +41,21 @@ class ProductosProvider {
     }
   }
 
+  /// Peso promedio de un producto numerado. Con señal se consulta al server y
+  /// se guarda en el teléfono; sin señal se usa el último guardado (venta sin
+  /// señal), o 0 si nunca se consultó.
   Future<double> obtenerPesoPromedioProducto(String code) async {
+    final clave = 'peso_promedio_$code';
     try {
       final response = await _dio.get('/api/numerados/pesopromedio/$code');
       log('Response data: ${response.data}', name: 'ProductosProvider');
-
-      if(response.data == null) return 0;
-
-      if(response.data is num)
-        return (response.data as num).toDouble();
-
-      return 0;
+      final peso = response.data is num ? (response.data as num).toDouble() : 0.0;
+      await (await SharedPreferences.getInstance()).setDouble(clave, peso);
+      return peso;
     } catch (error) {
-      log('Error al ejecutar obtenerProducto',
+      log('Error al ejecutar obtenerPesoPromedioProducto',
           name: 'ProductosProvider', error: error);
-      return 0;
+      return (await SharedPreferences.getInstance()).getDouble(clave) ?? 0;
     }
   }
 }

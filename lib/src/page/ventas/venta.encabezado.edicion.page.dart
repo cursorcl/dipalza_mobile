@@ -3,7 +3,8 @@ import 'package:dipalza_movil/src/bloc/clientes_bloc.dart';
 import 'package:dipalza_movil/src/bloc/condicion_venta_bloc.dart';
 import 'package:dipalza_movil/src/model/clientes_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
-import 'package:dipalza_movil/src/provider/venta_rechazada_exception.dart';
+import 'package:dipalza_movil/src/utils/mensaje_error.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:dipalza_movil/src/services/locator.dart';
 import 'package:dipalza_movil/src/share/app_routes.dart';
 import 'package:dipalza_movil/src/utils/envio_unico.dart';
@@ -158,9 +159,7 @@ class _VentaEncabezadoEdicionPageState
                               if (!mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(e is VentaRechazadaException
-                                      ? e.mensaje
-                                      : 'Error al guardar la venta: $e'),
+                                  content: Text(mensajeParaVendedor(e, accion: 'guardar la venta')),
                                   backgroundColor: Colors.red,
                                 ),
                               );
@@ -396,8 +395,23 @@ class _VentaEncabezadoEdicionPageState
         // (ventaParaEditar es null en ese caso).
         estadoVenta: ventaParaEditar?.estadoVenta ?? EstadoVenta.OPENED);
 
-    final VentaModel ventaGuardada =
-        await VentaProvider.ventaProvider.saveVentaEncabezado(ventaModel);
+    final VentaModel ventaGuardada;
+    if (_esModificacion) {
+      ventaGuardada =
+          await VentaProvider.ventaProvider.saveVentaEncabezado(ventaModel);
+    } else {
+      // Venta nueva: se arma en el teléfono (con o sin señal) y se envía
+      // completa al Finalizar. Los nombres se guardan para mostrarla en la lista.
+      ventaModel
+        ..nombreCliente = _clienteSeleccionado?.razon ?? ventaParaEditar?.nombreCliente ?? ''
+        ..nombreCondicionVenta = _condicionSeleccionada?.descripcion ?? '';
+      final repo = VentasLocalesRepositorio.instancia;
+      final uuid = ventaParaEditar?.uuidLocal;
+      final local = uuid == null
+          ? await repo.crearBorrador(ventaModel)
+          : await repo.actualizarEncabezado(uuid, ventaModel);
+      ventaGuardada = local.venta;
+    }
     if (mounted) setState(() {
       ventaParaEditar = ventaGuardada;
     });

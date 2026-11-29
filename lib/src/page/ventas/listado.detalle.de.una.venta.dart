@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/page/ventas/venta.item.detelle.view.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
-import 'package:dipalza_movil/src/provider/venta_rechazada_exception.dart';
 import 'package:dipalza_movil/src/share/app_routes.dart';
 import 'package:dipalza_movil/src/utils/alert_util.dart' as alertUtil;
 import 'package:dipalza_movil/src/utils/utils.dart';
+import 'package:dipalza_movil/src/utils/mensaje_error.dart';
+import 'package:dipalza_movil/src/widget/error_carga.widget.dart';
+import 'package:dipalza_movil/src/widget/recarga_al_volver_conexion.dart';
+import 'package:dipalza_movil/src/ventas_locales/sincronizador_ventas.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -19,21 +25,40 @@ class ListadoDetalleDeUnaVentaPage extends StatefulWidget {
   final VentaModel ventaModel;
   final bool esEdicion;
 
+  /// Para ventas armadas en el teléfono (venta sin señal); por defecto, los
+  /// de la app. Se inyectan en los tests.
+  final VentasLocalesRepositorio? repositorioLocal;
+  final Future<void> Function()? enviarPendientes;
+
   const ListadoDetalleDeUnaVentaPage(
-      {Key? key, required this.ventaModel, this.esEdicion = false})
+      {Key? key,
+      required this.ventaModel,
+      this.esEdicion = false,
+      this.repositorioLocal,
+      this.enviarPendientes})
       : super(key: key);
 
   @override
   _ListaVentasPageState createState() => _ListaVentasPageState();
 }
 
-class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
+class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage>
+    with RecargaAlVolverConexion {
+  /// Volvió la señal: si los productos no se pudieron cargar, se reintenta.
+  @override
+  void alVolverConexion() {
+    if (_errorCargaDetalles != null) _cargarDetalles();
+  }
+
   List<VentaDetalleModel> _detalles = [];
   bool _cargandoDetalles = true;
   Object? _errorCargaDetalles;
   late VentaModel _venta;
   int cantidadVentas = 0;
   bool _finalizando = false;
+
+  VentasLocalesRepositorio get _local =>
+      widget.repositorioLocal ?? VentasLocalesRepositorio.instancia;
 
   @override
   void initState() {
@@ -86,7 +111,8 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: _venta.id != -1
+            // Una venta local (armada en el teléfono) tiene id -1 pero sí tiene productos.
+            child: _venta.id != -1 || _venta.esLocal
                 ? RefreshIndicator(
                     onRefresh: _cargarDetalles,
                     // El hijo del RefreshIndicator es tu lista
@@ -126,20 +152,10 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_errorCargaDetalles != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, color: Colors.red, size: 60),
-            const SizedBox(height: 10),
-            Text('Ocurrió un error al cargar: $_errorCargaDetalles',
-                textAlign: TextAlign.center),
-            ElevatedButton(
-              onPressed: _cargarDetalles,
-              child: const Text("Reintentar"),
-            ),
-          ],
-        ),
+      return ErrorCarga(
+        error: _errorCargaDetalles!,
+        accion: 'cargar los productos de la venta',
+        onReintentar: _cargarDetalles,
       );
     }
     return Stack(children: <Widget>[
@@ -219,9 +235,11 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
     // Lógica para navegar a una pantalla de edición
     AppNavigator.pushNamed(AppRoutes.ventaItemEdicion,
         arguments: {'actualVenta': _venta}).then((ventaActualizada) {
-      if (ventaActualizada != null) {
+      // Solo una venta: si vuelve otra cosa (p. ej. un producto de una pantalla
+      // cerrada de más), se ignora en vez de caerse la app.
+      if (ventaActualizada is VentaModel) {
         setState(() {
-          _venta = ventaActualizada as VentaModel;
+          _venta = ventaActualizada;
           _detalles = _venta.detalles;
         });
       }
@@ -234,9 +252,11 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
     AppNavigator.pushNamed(AppRoutes.ventaItemEdicion,
             arguments: {'actualVentaDetalle': item, 'actualVenta': _venta})
         .then((ventaActualizada) {
-      if (ventaActualizada != null) {
+      // Solo una venta: si vuelve otra cosa (p. ej. un producto de una pantalla
+      // cerrada de más), se ignora en vez de caerse la app.
+      if (ventaActualizada is VentaModel) {
         setState(() {
-          _venta = ventaActualizada as VentaModel;
+          _venta = ventaActualizada;
           _detalles = _venta.detalles;
         });
       }
@@ -246,6 +266,13 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
   Future<void> _finalizarVenta() async {
     setState(() => _finalizando = true);
     try {
+      if (_venta.esLocal) {
+        // Queda pendiente en el teléfono y se envía sola (ahora si hay señal).
+        await _local.finalizar(_venta.uuidLocal!);
+        unawaited((widget.enviarPendientes ?? SincronizadorVentas.instancia.enviarPendientes)());
+        AppNavigator.popUntilFirst();
+        return;
+      }
       _venta = await VentaProvider.ventaProvider
           .cambiarEstadoVenta(_venta, EstadoVenta.FINISHED);
       AppNavigator.popUntilFirst();
@@ -254,7 +281,7 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
       setState(() => _finalizando = false);
       await alertUtil.showAlertDialog(
         context,
-        'No se pudo finalizar la venta. Revisa tu conexión e intenta nuevamente.',
+        mensajeParaVendedor(e, accion: 'finalizar la venta'),
         Icons.error_outline,
       );
     }
@@ -288,13 +315,15 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
                 final messenger = ScaffoldMessenger.of(this.context);
                 Navigator.of(ctx).pop();
                 try {
-                  await VentaProvider.ventaProvider.removeItemVenta(item.id);
+                  if (_venta.esLocal) {
+                    _venta = await _local.eliminarDetalle(_venta.uuidLocal!, item.id);
+                  } else {
+                    await VentaProvider.ventaProvider.removeItemVenta(item.id);
+                  }
                 } catch (e) {
                   if (!mounted) return;
                   messenger.showSnackBar(SnackBar(
-                    content: Text(e is VentaRechazadaException
-                        ? e.mensaje
-                        : 'No se pudo eliminar el ítem: $e'),
+                    content: Text(mensajeParaVendedor(e, accion: 'eliminar el producto')),
                     backgroundColor: Colors.red,
                   ));
                 }
@@ -313,8 +342,9 @@ class _ListaVentasPageState extends State<ListadoDetalleDeUnaVentaPage> {
       _errorCargaDetalles = null;
     });
     try {
-      final detalles = await VentaProvider.ventaProvider
-          .obtenerListaVentasDetalle(_venta.id);
+      final detalles = _venta.esLocal
+          ? (await _local.leer(_venta.uuidLocal!))?.venta.detalles ?? <VentaDetalleModel>[]
+          : await VentaProvider.ventaProvider.obtenerListaVentasDetalle(_venta.id);
       if (!mounted) return;
       setState(() {
         _detalles = detalles;

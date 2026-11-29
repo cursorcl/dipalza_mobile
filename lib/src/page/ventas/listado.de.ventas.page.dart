@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/share/app.navigator.dart';
@@ -5,6 +7,10 @@ import 'package:dipalza_movil/src/share/estado.venta.dart';
 import 'package:dipalza_movil/src/utils/filtro_ventas.dart';
 import 'package:dipalza_movil/src/utils/presentacion_venta.dart';
 import 'package:dipalza_movil/src/utils/utils.dart';
+import 'package:dipalza_movil/src/widget/error_carga.widget.dart';
+import 'package:dipalza_movil/src/widget/recarga_al_volver_conexion.dart';
+import 'package:dipalza_movil/src/ventas_locales/venta_local.dart';
+import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
@@ -15,14 +21,42 @@ import '../../widget/fondo.widget.dart';
 import '../../widget/lista.widgets.dart';
 
 class ListadeDeVentasPage extends StatefulWidget {
-  const ListadeDeVentasPage({Key? key}) : super(key: key);
+  /// Ventas armadas en el teléfono y ventas del server; por defecto, las de
+  /// la app. Se inyectan en los tests.
+  final VentasLocalesRepositorio? repositorioLocal;
+  final Future<List<VentaModel>> Function()? obtenerVentas;
+
+  const ListadeDeVentasPage({Key? key, this.repositorioLocal, this.obtenerVentas})
+      : super(key: key);
 
   @override
   _ListadoDeVentasPageState createState() => _ListadoDeVentasPageState();
 }
 
-class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
+class _ListadoDeVentasPageState extends State<ListadeDeVentasPage>
+    with RecargaAlVolverConexion {
+  /// Volvió la señal: recarga por si la lista quedó con el error de sin conexión.
+  @override
+  void alVolverConexion() => _cargarVentas();
+
   late Future<List<VentaModel>> _listaVentasFuture;
+
+  /// Ventas nuevas que todavía están solo en el teléfono (en curso o
+  /// pendientes de envío). Se muestran primero, haya o no señal.
+  List<VentaLocal> _locales = [];
+  StreamSubscription<void>? _subLocales;
+
+  VentasLocalesRepositorio get _repoLocal =>
+      widget.repositorioLocal ?? VentasLocalesRepositorio.instancia;
+
+  Future<List<VentaModel>> _delServer() =>
+      (widget.obtenerVentas ?? VentaProvider.ventaProvider.obtenerListaVentas)();
+
+  Future<void> _cargarLocales() async {
+    final locales = await _repoLocal.listar();
+    if (!mounted) return;
+    setState(() => _locales = locales);
+  }
   int cantidadVentas = 0;
   final TextEditingController _buscarController = TextEditingController();
   bool _verBuscar = false;
@@ -31,10 +65,13 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
   void initState() {
     super.initState();
     _cargarVentas();
+    _cargarLocales();
+    _subLocales = _repoLocal.cambios.listen((_) => _cargarLocales());
   }
 
   @override
   void dispose() {
+    _subLocales?.cancel();
     _buscarController.dispose();
     super.dispose();
   }
@@ -46,7 +83,7 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
 
   void _cargarVentas() {
     setState(() {
-      _listaVentasFuture = VentaProvider.ventaProvider.obtenerListaVentas();
+      _listaVentasFuture = _delServer();
     });
   }
 
@@ -55,10 +92,17 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
   /// (con _cargarVentas() el FutureBuilder la cambiaría por el spinner
   /// central y el RefreshIndicator desaparecería a mitad del gesto).
   Future<void> _refrescarVentas() async {
-    final ventas = await VentaProvider.ventaProvider.obtenerListaVentas();
+    Future<List<VentaModel>> resultado;
+    try {
+      resultado = Future.value(await _delServer());
+    } catch (e) {
+      // Sin señal: se muestra el error con "Reintentar" en vez de dejar
+      // la excepción sin manejar.
+      resultado = Future.error(e);
+    }
     if (!mounted) return;
     setState(() {
-      _listaVentasFuture = Future.value(ventas);
+      _listaVentasFuture = resultado;
     });
   }
 
@@ -123,31 +167,24 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         } else if (snapshot.hasError) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.red, size: 60),
-                const SizedBox(height: 10),
-                const Text('Ocurrió un error al cargar:',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Text(
-                    '${snapshot.error}', // Esto nos dirá la verdad
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: _cargarVentas,
-                  child: const Text("Reintentar"),
-                )
-              ],
+          final error = ErrorCarga(
+              error: snapshot.error!,
+              accion: 'cargar las ventas',
+              onReintentar: _cargarVentas);
+          if (_locales.isEmpty) return error;
+          // Sin señal se ven igual las ventas del teléfono, y debajo el aviso.
+          return Column(children: [
+            const ConnectivityBanner(),
+            Expanded(
+              child: ListView(children: [
+                ..._locales.map((l) => _widgetItemOfVenta(l.venta)),
+                error,
+              ]),
             ),
-          );
+          ]);
         } else if (snapshot.hasData) {
-          final nuevaCant = snapshot.data!.length;
+          final ventasCompletas = [..._locales.map((l) => l.venta), ...snapshot.data!];
+          final nuevaCant = ventasCompletas.length;
           // Solo si cambió, actualiza el estado del padre post-frame
           if (nuevaCant != cantidadVentas) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -164,7 +201,7 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
                   children: <Widget>[
                     const ConnectivityBanner(),
                     if (_verBuscar) _widgetInputBuscar(),
-                    ..._widgetCuerpoLista(snapshot.data!),
+                    ..._widgetCuerpoLista(ventasCompletas),
                   ],
                 ))
           ]);
@@ -290,10 +327,10 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
     // modificar ni borrar), así que acá ni se ofrecen esas acciones --
     // antes se mostraban igual y el usuario recién se enteraba al chocar
     // con el error del server.
-    final bool facturada = itemVenta.estadoVenta == EstadoVenta.CLOSED;
+    final bool facturada = !itemVenta.esLocal && itemVenta.estadoVenta == EstadoVenta.CLOSED;
 
     return Slidable(
-        key: ValueKey(itemVenta.id),
+        key: ValueKey(itemVenta.uuidLocal ?? itemVenta.id),
         endActionPane: facturada
             ? null
             : ActionPane(
@@ -301,7 +338,9 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
                 children: [
                   SlidableAction(
                     onPressed: (context) {
-                      _showDialogRemoveItemVenta(context, itemVenta);
+                      itemVenta.esLocal
+                          ? _eliminarLocal(context, itemVenta)
+                          : _showDialogRemoveItemVenta(context, itemVenta);
                     },
                     backgroundColor: Colors.red,
                     foregroundColor: Colors.white,
@@ -309,7 +348,9 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
                     label: 'Eliminar',
                   ),
                   SlidableAction(
-                    onPressed: (_) => _modificarVenta(itemVenta),
+                    onPressed: (_) => itemVenta.esLocal
+                        ? _modificarLocal(itemVenta)
+                        : _modificarVenta(itemVenta),
                     backgroundColor: Colors.blue,
                     foregroundColor: Colors.white,
                     icon: Icons.edit,
@@ -320,7 +361,7 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
         child: TarjetaLista(
           color: facturada ? Colors.green.shade50 : null,
           // Toda la tarjeta abre el detalle (antes solo la flecha).
-          onTap: () => _verDetalle(itemVenta),
+          onTap: () => itemVenta.esLocal ? _abrirLocal(itemVenta) : _verDetalle(itemVenta),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -333,9 +374,12 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
                   ? const SizedBox(width: anchoMenuAcciones)
                   : MenuAccionesLista(
                       tooltip: 'Acciones de la venta',
-                      onModificar: () => _modificarVenta(itemVenta),
-                      onEliminar: () =>
-                          _showDialogRemoveItemVenta(context, itemVenta),
+                      onModificar: () => itemVenta.esLocal
+                          ? _modificarLocal(itemVenta)
+                          : _modificarVenta(itemVenta),
+                      onEliminar: () => itemVenta.esLocal
+                          ? _eliminarLocal(context, itemVenta)
+                          : _showDialogRemoveItemVenta(context, itemVenta),
                     ),
             ],
           ),
@@ -386,6 +430,14 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
   /// candado si está facturada (el único estado que se marca), azul con
   /// reloj si no. Sin hora (venta nunca terminada) no se muestra nada.
   Widget _widgetEstado(VentaModel venta) {
+    if (venta.esLocal) {
+      final pendiente = venta.estadoLocal == EstadoVentaLocal.pendiente;
+      return Capsula(
+        texto: pendiente ? 'Pendiente de envío' : 'En curso',
+        color: Colors.orange,
+        icono: pendiente ? Icons.cloud_upload_outlined : Icons.edit_note,
+      );
+    }
     final texto = textoCapsulaVenta(venta);
     if (texto == null) return const SizedBox.shrink();
     final facturada = venta.estadoVenta == EstadoVenta.CLOSED;
@@ -399,6 +451,56 @@ class _ListadoDeVentasPageState extends State<ListadeDeVentasPage> {
               ? 'Facturada'
               : 'Facturada, terminada a las $texto',
     );
+  }
+
+  /// Venta del teléfono: en curso se sigue editando; pendiente solo se mira
+  /// (para cambiarla, "Modificar").
+  void _abrirLocal(VentaModel venta) {
+    AppNavigator.pushNamed(AppRoutes.ventaDetalle, arguments: {
+      'ventaModel': venta,
+      'esEdicion': venta.estadoLocal == EstadoVentaLocal.borrador,
+    });
+  }
+
+  Future<void> _modificarLocal(VentaModel venta) async {
+    try {
+      final local = await _repoLocal.volverABorrador(venta.uuidLocal!);
+      if (!mounted) return;
+      AppNavigator.pushNamed(AppRoutes.ventaDetalle,
+          arguments: {'ventaModel': local.venta, 'esEdicion': true});
+    } on StateError {
+      _avisarQueSeEstaEnviando();
+    }
+  }
+
+  Future<void> _eliminarLocal(BuildContext context, VentaModel venta) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirmar Eliminación'),
+        content: Text('¿Estás seguro de que deseas eliminar la venta de "${venta.nombreCliente}"? '
+            'Todavía no se ha enviado; se borra del teléfono.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Eliminar', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+    try {
+      await _repoLocal.eliminar(venta.uuidLocal!);
+    } on StateError {
+      _avisarQueSeEstaEnviando();
+    }
+  }
+
+  void _avisarQueSeEstaEnviando() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('La venta se está enviando, intenta en un momento'),
+    ));
   }
 
   Future<void> _showDialogRemoveItemVenta(BuildContext context, VentaModel venta) async {

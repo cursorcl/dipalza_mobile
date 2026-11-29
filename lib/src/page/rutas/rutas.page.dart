@@ -3,6 +3,7 @@
 
 import 'package:dipalza_movil/src/model/rutas_model.dart';
 import 'package:dipalza_movil/src/share/app.navigator.dart';
+import 'package:dipalza_movil/src/ventas_locales/cierre_sesion.dart';
 import 'package:flutter/material.dart';
 
 import '../../bloc/rutas_bloc.dart';
@@ -76,6 +77,8 @@ class _RutasPageState extends State<RutasPage> {
   }
 
   Future<void> _cerrarSesion() async {
+    if (!await puedeCerrarSesion(context)) return;
+    if (!mounted) return;
     final salir = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
