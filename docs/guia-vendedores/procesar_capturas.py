@@ -7,7 +7,9 @@ Uso:
 - CRUDAS: carpeta con los PNG crudos (teléfono y web-*).
 - ZONAS: zonas.json con, por imagen (nombre sin extensión), rectángulos extra
   a tapar ("tapar": [[x, y, ancho, alto], ...]), recorte opcional
-  ("recorte": [x, y, ancho, alto]), "sin_ocr": true para tapar solo las zonas
+  ("recorte": [x, y, ancho, alto]) o un mosaico de pedazos ("mosaico":
+  [[pedazo, pedazo, ...], ...], cada fila se une a lo ancho y las filas se
+  apilan), "sin_ocr": true para tapar solo las zonas
   manuales (cuando el OCR junta el RUT con una etiqueta que debe verse) y
   "omitir": true para no publicarla.
 - P.txt: nombres de clientes, direcciones, ciudades, vendedores y usuarios (uno
@@ -135,6 +137,18 @@ def procesar(imagen, zonas, salida, vocabulario):
     if "recorte" in cfg:
         x, y, w, h = cfg["recorte"]
         recorte = ["-crop", f"{w}x{h}+{x}+{y}", "+repage"]
+    elif "mosaico" in cfg:
+        # Filas de pedazos: cada fila une sus pedazos de izquierda a derecha y
+        # las filas se apilan. Sirve para dejar de una tabla ancha de la web
+        # solo las columnas que importan, legible en un celular.
+        recorte = ["-write", "mpr:base", "+delete"]
+        for fila in cfg["mosaico"]:
+            recorte.append("(")
+            for x, y, w, h in fila:
+                recorte += ["(", "mpr:base", "-crop", f"{w}x{h}+{x}+{y}", "+repage", ")"]
+            recorte += ["-background", "white", "+append", ")"]
+        recorte += ["-background", "white", "-gravity", "west", "-append",
+                    "-bordercolor", "white", "-border", "12"]
     destino = salida / f"{nombre}.jpg"
     subprocess.run(
         ["magick", str(imagen), *dibujo, *recorte, "-resize", f"{ancho}x>",

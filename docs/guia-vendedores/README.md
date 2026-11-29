@@ -9,7 +9,7 @@ Página para celular (`ciclo-venta.html`) y su PDF (`ciclo-venta.pdf`) que expli
 | `plantilla.html` | Texto y estilos de la página, con marcadores `{{img:NOMBRE}}` |
 | `construir.py` | Arma `ciclo-venta.html` incrustando `capturas/NOMBRE.jpg` (falla si falta una imagen, si carga algo de internet o si pesa más de 2,5 MB) |
 | `procesar_capturas.py` | Tapa datos de clientes en las capturas crudas y las reduce a JPEG |
-| `capturas/zonas.json` | Zonas a tapar a mano (cuando el OCR no basta) |
+| `capturas/zonas.json` | Zonas a tapar a mano (cuando el OCR no basta) y recortes: las capturas de la web se arman como mosaico con solo las columnas útiles, para que se lean en el celular |
 | `capturas/lista.md` | Qué muestra cada captura y en qué parte va |
 | `capturas/*.jpg` | Capturas ya procesadas (sin datos de clientes) |
 | `capturas/crudas/` | Capturas originales. **No se versionan** (tienen nombres y RUT reales) |

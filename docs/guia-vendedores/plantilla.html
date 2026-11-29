@@ -47,27 +47,80 @@
   }
   main { max-width: 680px; margin: 0 auto; padding: 0 16px 48px; }
   .portada {
+    position: relative;
     background: var(--rojo);
     color: #fff;
-    padding: 48px 20px 40px;
+    padding: 56px 20px 44px;
     text-align: center;
   }
   .portada h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 12px; }
-  .portada p { font-size: 1.15rem; margin: 0; opacity: .95; }
-  .indice {
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-    margin: 24px 0 0; padding: 0; list-style: none;
+  .portada p { font-size: 1.15rem; margin: 0 auto; max-width: 30em; opacity: .95; }
+  .portada .hamburguesa { position: absolute; top: 8px; left: 8px; color: #fff; }
+  .empezar {
+    display: inline-block; margin-top: 24px; padding: 12px 22px; border-radius: 999px;
+    background: #fff; color: var(--rojo); font-weight: 700; text-decoration: none;
   }
-  .indice a {
-    display: inline-block; padding: 8px 14px; border-radius: 999px;
-    background: rgba(255, 255, 255, .18); color: #fff; text-decoration: none;
-    font-weight: 600; font-size: .95rem;
+
+  /* Botón del menú: 48 px para tocarlo cómodo con el pulgar. */
+  .hamburguesa {
+    display: inline-grid; place-items: center; flex: none;
+    width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px;
+    background: transparent; color: var(--texto); cursor: pointer;
   }
-  section { margin-top: 32px; }
-  h2 {
-    font-size: 1.5rem; line-height: 1.25; margin: 40px 0 8px;
+  .hamburguesa:focus-visible, .menu a:focus-visible { outline: 3px solid var(--naranjo); outline-offset: 2px; }
+  .hamburguesa svg { width: 26px; height: 26px; }
+
+  section { margin-top: 24px; }
+  /* El título de la sección queda fijo arriba mientras se lee esa sección;
+     al llegar a la siguiente, el título nuevo empuja al anterior. */
+  .barra {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 4px;
+    margin: 0 -16px 8px; padding: 4px 16px 4px 8px;
+    background: var(--fondo);
+    border-bottom: 1px solid var(--borde);
+  }
+  .barra h2 {
+    flex: 1; margin: 0; font-size: 1.3rem; line-height: 1.25;
     padding-left: 12px; border-left: 6px solid var(--rojo);
   }
+  .barra .cuenta { color: var(--texto-suave); font-size: .9rem; white-space: nowrap; }
+
+  /* Menú lateral */
+  .velo {
+    position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .menu {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 21;
+    width: min(82vw, 320px); overflow-y: auto;
+    background: var(--tarjeta); box-shadow: 4px 0 24px rgba(0, 0, 0, .25);
+    transform: translateX(-105%); transition: transform .2s ease-out;
+    visibility: hidden;
+  }
+  body.menu-abierto .velo { opacity: 1; pointer-events: auto; }
+  body.menu-abierto .menu { transform: none; visibility: visible; }
+  body.menu-abierto { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) { .menu, .velo { transition: none; } }
+  .menu-cabeza {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 8px 16px 20px; background: var(--rojo); color: #fff;
+  }
+  .menu-cabeza strong { font-size: 1.1rem; }
+  .menu-cabeza .hamburguesa { color: #fff; }
+  .menu ol { list-style: none; margin: 0; padding: 8px 0; }
+  .menu a {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 52px; padding: 8px 20px;
+    color: var(--texto); text-decoration: none; font-weight: 600;
+  }
+  .menu a .num {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none;
+    border-radius: 50%; background: var(--rojo-suave); color: var(--rojo); font-size: .9rem;
+  }
+  .menu a[aria-current="true"] { background: var(--rojo-suave); color: var(--rojo); }
+  .menu a[aria-current="true"] .num { background: var(--rojo); color: #fff; }
+  .menu .pdf { border-top: 1px solid var(--borde); margin-top: 8px; padding-top: 8px; }
   .bajada { color: var(--texto-suave); margin: 0 0 16px; }
   .lamina {
     background: var(--tarjeta);
@@ -91,7 +144,7 @@
     border-radius: 14px; border: 1px solid var(--borde);
   }
   .tel img { width: 100%; max-width: 280px; }
-  .web img { width: 100%; }
+  .web img { width: 100%; max-width: 444px; }
   figcaption { color: var(--texto-suave); font-size: .9rem; margin-top: 8px; }
   .aviso {
     border-radius: 12px; padding: 14px 16px; margin: 16px 0 0;
@@ -131,7 +184,9 @@
   @media print {
     body { background: #fff; color: #000; font-size: 13px; }
     .portada { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .indice { display: none; }
+    .hamburguesa, .menu, .velo, .empezar { display: none !important; }
+    .barra { position: static; margin: 20px 0 8px; padding: 0; border: 0; background: none; }
+    .barra .cuenta { display: none; }
     .lamina, details, figure { break-inside: avoid; box-shadow: none; }
     h2 { break-after: avoid; }
     @page { size: A4; margin: 12mm; }
@@ -150,23 +205,17 @@
 </head>
 <body>
 
-<header class="portada">
+<header class="portada" id="inicio">
+  <button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
   <h1>Tu venta, paso a paso</h1>
   <p>Con señal y sin señal: qué hacer y qué pasa con tu venta hasta que se factura.</p>
-  <ul class="indice">
-    <li><a href="#viaje">El viaje</a></li>
-    <li><a href="#con-senal">Con señal</a></li>
-    <li><a href="#sin-senal">Sin señal</a></li>
-    <li><a href="#oficina">En la oficina</a></li>
-    <li><a href="#consejos">Consejos</a></li>
-    <li><a href="#preguntas">Preguntas</a></li>
-  </ul>
+  <a class="empezar" href="#viaje">Empezar ↓</a>
 </header>
 
 <main>
 
 <section id="viaje">
-  <h2>El viaje de una venta</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>El viaje de una venta</h2><span class="cuenta">1 de 6</span></div>
   <div class="lamina">
     <ol class="viaje">
       <li><strong>1. Tu teléfono.</strong> Armas la venta y tocas <b>Finalizar</b>.</li>
@@ -180,7 +229,7 @@
 </section>
 
 <section id="con-senal">
-  <h2>Con señal</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Con señal</h2><span class="cuenta">2 de 6</span></div>
   <p class="bajada">Así es un día normal.</p>
 
   <div class="lamina">
@@ -229,7 +278,7 @@
 </section>
 
 <section id="sin-senal">
-  <h2>Sin señal</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Sin señal</h2><span class="cuenta">3 de 6</span></div>
   <p class="bajada">Sigue vendiendo igual. La app guarda tus ventas y las envía sola.</p>
 
   <div class="lamina">
@@ -266,19 +315,19 @@
 </section>
 
 <section id="oficina">
-  <h2>En la oficina</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>En la oficina</h2><span class="cuenta">4 de 6</span></div>
   <p class="bajada">Lo que pasa con tu venta después de que llega.</p>
 
   <div class="lamina">
     <h3><span class="paso">1</span>La oficina ve tu venta</h3>
     <p>Tu venta aparece en «Ventas por Facturar», con la hora en que la terminaste.</p>
-    <figure class="web"><img src="{{img:web-01-por-facturar}}" alt="Sistema de la oficina: ventas por facturar"></figure>
+    <figure class="web"><img src="{{img:web-01-por-facturar}}" alt="Sistema de la oficina: ventas por facturar"><figcaption>Parte de la pantalla de la oficina.</figcaption></figure>
   </div>
 
   <div class="lamina">
     <h3><span class="paso">2</span>La oficina la factura</h3>
     <p>Cuando se factura, la venta queda con su número de factura.</p>
-    <figure class="web"><img src="{{img:web-04-facturadas}}" alt="Sistema de la oficina: venta facturada con su número de factura"></figure>
+    <figure class="web"><img src="{{img:web-04-facturadas}}" alt="Sistema de la oficina: venta facturada con su número de factura"><figcaption>Parte de la pantalla de la oficina.</figcaption></figure>
   </div>
 
   <div class="lamina">
@@ -291,7 +340,7 @@
 </section>
 
 <section id="consejos">
-  <h2>Consejos</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Consejos</h2><span class="cuenta">5 de 6</span></div>
   <div class="lamina">
     <ul class="lista">
       <li><b>Abre la app con señal antes de salir a ruta.</b> Así tienes clientes, precios y stock al día.</li>
@@ -304,7 +353,7 @@
 </section>
 
 <section id="preguntas">
-  <h2>Preguntas frecuentes</h2>
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Preguntas frecuentes</h2><span class="cuenta">6 de 6</span></div>
   <details open>
     <summary>¿Cuánto demora en enviarse una venta pendiente?</summary>
     <p>Se envía apenas vuelve la señal. Si no, la app lo vuelve a intentar sola cada 2 minutos y también cada vez que la abres.</p>
@@ -329,5 +378,55 @@
 
 <footer>Dipalza · Guía para vendedores · Noviembre de 2026</footer>
 </main>
+<div class="velo" hidden></div>
+<nav class="menu" id="menu" aria-label="Contenido">
+  <div class="menu-cabeza"><strong>Tu venta, paso a paso</strong><button class="hamburguesa cerrar" type="button" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <ol>
+      <li><a href="#inicio"><span class="num">↑</span>Inicio</a></li>
+      <li><a href="#viaje"><span class="num">1</span>El viaje de una venta</a></li>
+      <li><a href="#con-senal"><span class="num">2</span>Con señal</a></li>
+      <li><a href="#sin-senal"><span class="num">3</span>Sin señal</a></li>
+      <li><a href="#oficina"><span class="num">4</span>En la oficina</a></li>
+      <li><a href="#consejos"><span class="num">5</span>Consejos</a></li>
+      <li><a href="#preguntas"><span class="num">6</span>Preguntas frecuentes</a></li>
+      <li class="pdf"><a href="ciclo-venta.pdf" download><span class="num">⤓</span>Descargar en PDF</a></li>
+  </ol>
+</nav>
+<script>
+(() => {
+  const cuerpo = document.body, menu = document.getElementById('menu');
+  const velo = document.querySelector('.velo');
+  const botones = document.querySelectorAll('.hamburguesa:not(.cerrar)');
+  let ultimo = null;
+  velo.hidden = false;
+  function abrir(boton) {
+    ultimo = boton;
+    cuerpo.classList.add('menu-abierto');
+    botones.forEach(b => b.setAttribute('aria-expanded', 'true'));
+    (menu.querySelector('a[aria-current="true"]') || menu.querySelector('a')).focus();
+  }
+  function cerrar() {
+    cuerpo.classList.remove('menu-abierto');
+    botones.forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (ultimo) ultimo.focus({ preventScroll: true });
+  }
+  botones.forEach(b => b.addEventListener('click', () => abrir(b)));
+  menu.querySelector('.cerrar').addEventListener('click', cerrar);
+  velo.addEventListener('click', cerrar);
+  menu.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', () => { ultimo = null; cerrar(); }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && cuerpo.classList.contains('menu-abierto')) cerrar(); });
+  // Marca en el menú la sección que se está leyendo.
+  const enlaces = new Map([...menu.querySelectorAll('a[href^="#"]')].map(a => [a.getAttribute('href').slice(1), a]));
+  const vigilante = new IntersectionObserver(entradas => {
+    entradas.forEach(en => {
+      if (!en.isIntersecting) return;
+      enlaces.forEach(a => a.removeAttribute('aria-current'));
+      const a = enlaces.get(en.target.id);
+      if (a) a.setAttribute('aria-current', 'true');
+    });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  document.querySelectorAll('#inicio, main section').forEach(s => vigilante.observe(s));
+})();
+</script>
 </body>
 </html>
