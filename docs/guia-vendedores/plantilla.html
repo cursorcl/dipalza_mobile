@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tu venta, paso a paso</title>
+<style>
+  :root {
+    --rojo: #c62828;
+    --rojo-suave: #fdecea;
+    --fondo: #f4f1ee;
+    --tarjeta: #ffffff;
+    --texto: #1f1b18;
+    --texto-suave: #5c5550;
+    --borde: #e4ddd7;
+    --verde: #2e7d32;
+    --verde-suave: #e8f5e9;
+    --naranjo: #e65100;
+    --naranjo-suave: #fff3e0;
+    --sombra: 0 2px 10px rgba(0, 0, 0, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --rojo: #ef5350;
+      --rojo-suave: #3a1f1e;
+      --fondo: #161312;
+      --tarjeta: #221e1c;
+      --texto: #f2ece8;
+      --texto-suave: #b9b0aa;
+      --borde: #3a3431;
+      --verde: #81c784;
+      --verde-suave: #1d2b1e;
+      --naranjo: #ffb74d;
+      --naranjo-suave: #33261a;
+      --sombra: 0 2px 10px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--fondo);
+    color: var(--texto);
+    font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow-wrap: break-word;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 0 16px 48px; }
+  .portada {
+    position: relative;
+    background: var(--rojo);
+    color: #fff;
+    padding: 56px 20px 44px;
+    text-align: center;
+  }
+  .portada h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 12px; }
+  .portada p { font-size: 1.15rem; margin: 0 auto; max-width: 30em; opacity: .95; }
+  .portada .hamburguesa { position: absolute; top: 8px; left: 8px; color: #fff; }
+  .empezar {
+    display: inline-block; margin-top: 24px; padding: 12px 22px; border-radius: 999px;
+    background: #fff; color: var(--rojo); font-weight: 700; text-decoration: none;
+  }
+
+  /* Botón del menú: 48 px para tocarlo cómodo con el pulgar. */
+  .hamburguesa {
+    display: inline-grid; place-items: center; flex: none;
+    width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px;
+    background: transparent; color: var(--texto); cursor: pointer;
+  }
+  .hamburguesa:focus-visible, .menu a:focus-visible { outline: 3px solid var(--naranjo); outline-offset: 2px; }
+  .hamburguesa svg { width: 26px; height: 26px; }
+
+  section { margin-top: 24px; }
+  /* El título de la sección queda fijo arriba mientras se lee esa sección;
+     al llegar a la siguiente, el título nuevo empuja al anterior. */
+  .barra {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; align-items: center; gap: 4px;
+    margin: 0 -16px 8px; padding: 4px 16px 4px 8px;
+    background: var(--fondo);
+    border-bottom: 1px solid var(--borde);
+  }
+  .barra h2 {
+    flex: 1; margin: 0; font-size: 1.3rem; line-height: 1.25;
+    padding-left: 12px; border-left: 6px solid var(--rojo);
+  }
+  .barra .cuenta { color: var(--texto-suave); font-size: .9rem; white-space: nowrap; }
+
+  /* Menú lateral */
+  .velo {
+    position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .menu {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 21;
+    width: min(82vw, 320px); overflow-y: auto;
+    background: var(--tarjeta); box-shadow: 4px 0 24px rgba(0, 0, 0, .25);
+    transform: translateX(-105%); transition: transform .2s ease-out;
+    visibility: hidden;
+  }
+  body.menu-abierto .velo { opacity: 1; pointer-events: auto; }
+  body.menu-abierto .menu { transform: none; visibility: visible; }
+  body.menu-abierto { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) { .menu, .velo { transition: none; } }
+  .menu-cabeza {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 8px 16px 20px; background: var(--rojo); color: #fff;
+  }
+  .menu-cabeza strong { font-size: 1.1rem; }
+  .menu-cabeza .hamburguesa { color: #fff; }
+  .menu ol { list-style: none; margin: 0; padding: 8px 0; }
+  .menu a {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 52px; padding: 8px 20px;
+    color: var(--texto); text-decoration: none; font-weight: 600;
+  }
+  .menu a .num {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none;
+    border-radius: 50%; background: var(--rojo-suave); color: var(--rojo); font-size: .9rem;
+  }
+  .menu a[aria-current="true"] { background: var(--rojo-suave); color: var(--rojo); }
+  .menu a[aria-current="true"] .num { background: var(--rojo); color: #fff; }
+  .menu .pdf { border-top: 1px solid var(--borde); margin-top: 8px; padding-top: 8px; }
+  .bajada { color: var(--texto-suave); margin: 0 0 16px; }
+  .lamina {
+    background: var(--tarjeta);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    box-shadow: var(--sombra);
+    padding: 20px 18px;
+    margin: 16px 0;
+  }
+  .lamina h3 { font-size: 1.2rem; margin: 0 0 8px; display: flex; gap: 10px; align-items: baseline; }
+  .paso {
+    flex: none; display: inline-grid; place-items: center;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--rojo); color: #fff; font-size: .95rem; font-weight: 700;
+  }
+  .lamina p { margin: 0 0 12px; }
+  .lamina p:last-child { margin-bottom: 0; }
+  figure { margin: 16px auto 0; text-align: center; }
+  figure img {
+    display: block; margin: 0 auto; height: auto;
+    border-radius: 14px; border: 1px solid var(--borde);
+  }
+  .tel img { width: 100%; max-width: 280px; }
+  .web img { width: 100%; max-width: 444px; }
+  figcaption { color: var(--texto-suave); font-size: .9rem; margin-top: 8px; }
+  .aviso {
+    border-radius: 12px; padding: 14px 16px; margin: 16px 0 0;
+    background: var(--naranjo-suave); border: 1px solid var(--naranjo);
+  }
+  .aviso.bien { background: var(--verde-suave); border-color: var(--verde); }
+  .aviso strong { display: block; margin-bottom: 4px; }
+  .viaje {
+    display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0 0;
+    list-style: none; padding: 0;
+  }
+  .viaje li {
+    background: var(--rojo-suave); border-radius: 12px; padding: 12px 14px;
+  }
+  .viaje li strong { color: var(--rojo); }
+  .viaje li.flecha {
+    background: none; padding: 0;
+    text-align: center; color: var(--rojo); font-size: 1.4rem; line-height: 1;
+  }
+  .etiqueta {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    font-size: .9rem; font-weight: 600; white-space: nowrap;
+  }
+  .e-pendiente { background: var(--naranjo-suave); color: var(--naranjo); }
+  .e-hora { background: #e3f2fd; color: #1565c0; }
+  .e-facturada { background: var(--verde-suave); color: var(--verde); }
+  @media (prefers-color-scheme: dark) { .e-hora { background: #1a2633; color: #90caf9; } }
+  ul.lista { margin: 0; padding-left: 22px; }
+  ul.lista li { margin-bottom: 10px; }
+  details {
+    background: var(--tarjeta); border: 1px solid var(--borde);
+    border-radius: 12px; margin: 10px 0; padding: 0 16px;
+  }
+  summary { cursor: pointer; font-weight: 600; padding: 14px 0; }
+  details p { margin: 0 0 14px; }
+  footer { text-align: center; color: var(--texto-suave); font-size: .9rem; margin-top: 40px; }
+  @media print {
+    body { background: #fff; color: #000; font-size: 13px; }
+    .portada { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .hamburguesa, .menu, .velo, .empezar { display: none !important; }
+    .barra { position: static; margin: 20px 0 8px; padding: 0; border: 0; background: none; }
+    .barra .cuenta { display: none; }
+    .lamina, details, figure { break-inside: avoid; box-shadow: none; }
+    h2 { break-after: avoid; }
+    @page { size: A4; margin: 12mm; }
+    main { padding-bottom: 0; }
+    h2 { margin-top: 20px; }
+    .lamina { padding: 14px 16px; margin: 10px 0; }
+    .tel img { max-width: 150px; }
+    figure.tel { display: inline-block; vertical-align: top; margin: 12px 10px 0; }
+    .lamina { text-align: center; }
+    .lamina h3, .lamina p, .lamina ul, .aviso { text-align: left; }
+    .lamina h3 { justify-content: flex-start; }
+    .web img { max-width: 560px; }
+    details { padding-bottom: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="portada" id="inicio">
+  <button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  <h1>Tu venta, paso a paso</h1>
+  <p>Con señal y sin señal: qué hacer y qué pasa con tu venta hasta que se factura.</p>
+  <a class="empezar" href="#viaje">Empezar ↓</a>
+</header>
+
+<main>
+
+<section id="viaje">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>El viaje de una venta</h2><span class="cuenta">1 de 6</span></div>
+  <div class="lamina">
+    <ol class="viaje">
+      <li><strong>1. Tu teléfono.</strong> Armas la venta y tocas <b>Finalizar</b>.</li>
+      <li class="flecha" aria-hidden="true">↓</li>
+      <li><strong>2. La oficina.</strong> La venta llega sola y queda guardada una sola vez.</li>
+      <li class="flecha" aria-hidden="true">↓</li>
+      <li><strong>3. La factura.</strong> La oficina la factura y tu teléfono la muestra en verde.</li>
+    </ol>
+    <p style="margin-top:14px">Si no tienes señal, el paso 2 espera: la venta queda guardada en tu teléfono y viaja apenas vuelve la señal.</p>
+  </div>
+</section>
+
+<section id="con-senal">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Con señal</h2><span class="cuenta">2 de 6</span></div>
+  <p class="bajada">Así es un día normal.</p>
+
+  <div class="lamina">
+    <h3><span class="paso">1</span>Abre la app al empezar el día</h3>
+    <p>Hazlo donde tengas buena señal. La app se pone al día con tus clientes, precios y stock, y te muestra las ventas del día.</p>
+    <figure class="tel"><img src="{{img:01-lista-ventas}}" alt="Lista de ventas del día con el total arriba"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">2</span>Toca «Nueva Venta» y elige el cliente</h3>
+    <p>Busca al cliente por nombre o RUT. Revisa la fecha de facturación.</p>
+    <figure class="tel"><img src="{{img:04-venta-con-cliente}}" alt="Nueva venta con el cliente elegido"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">3</span>Elige el método de pago</h3>
+    <p>Contado, efectivo, transferencia, crédito… Después toca <b>Detalle Venta</b>.</p>
+    <figure class="tel"><img src="{{img:05-metodo-pago}}" alt="Lista de métodos de pago"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">4</span>Agrega los productos</h3>
+    <p>Toca <b>Agregar</b>, busca el producto y escribe la cantidad. La app te muestra el stock y el total del producto antes de guardar.</p>
+    <figure class="tel"><img src="{{img:07-lista-productos}}" alt="Lista de productos con stock y precio"></figure>
+    <figure class="tel"><img src="{{img:08-producto-normal}}" alt="Producto con cantidad 12 y su total"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">5</span>Productos por pieza (numerados)</h3>
+    <p>En quesos y cecinas que se venden por pieza, escribe <b>cuántas piezas</b>. La app calcula los kilos aproximados con el peso promedio de las piezas y te muestra el total.</p>
+    <figure class="tel"><img src="{{img:10-producto-numerado}}" alt="Queso por pieza: 2 piezas, peso total 5,16 kg"><figcaption>2 piezas → 5,16 kg aproximados.</figcaption></figure>
+    <div class="aviso"><strong>Ojo</strong>Si un producto por pieza te muestra 0 kg, avisa a la oficina antes de seguir.</div>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">6</span>Revisa y toca «Finalizar»</h3>
+    <p>Verás todos los productos de la venta. Si todo está bien, toca <b>Finalizar</b>.</p>
+    <figure class="tel"><img src="{{img:11-venta-dos-productos}}" alt="Venta con dos productos y el botón Finalizar"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">7</span>Listo: tu venta llegó a la oficina</h3>
+    <p>En la lista, la venta muestra la <span class="etiqueta e-hora">hora</span> en que la terminaste. Eso significa que ya llegó.</p>
+    <figure class="tel"><img src="{{img:12-venta-terminada}}" alt="Venta terminada a las 12:55 en la lista"></figure>
+  </div>
+</section>
+
+<section id="sin-senal">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Sin señal</h2><span class="cuenta">3 de 6</span></div>
+  <p class="bajada">Sigue vendiendo igual. La app guarda tus ventas y las envía sola.</p>
+
+  <div class="lamina">
+    <h3><span class="paso">1</span>Verás un aviso rojo arriba</h3>
+    <p>Significa que en este momento el teléfono no llega a la oficina. <b>No tienes que hacer nada especial</b>: puedes seguir vendiendo.</p>
+    <figure class="tel"><img src="{{img:13-sin-senal-lista}}" alt="Mensaje Sin conexión con el botón Reintentar"><figcaption>La lista del día puede no cargar. No pasa nada.</figcaption></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">2</span>Clientes y productos siguen ahí</h3>
+    <p>La app usa lo que guardó la última vez que tuvo señal. Por eso conviene abrirla con señal antes de salir.</p>
+    <figure class="tel"><img src="{{img:14-clientes-sin-senal}}" alt="Lista de clientes con el aviso rojo arriba"></figure>
+    <figure class="tel"><img src="{{img:15-producto-sin-senal}}" alt="Producto con el stock marcado sin conexión"><figcaption>El stock dice «sin conexión»: es el último que se conoció.</figcaption></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">3</span>Finaliza como siempre</h3>
+    <p>La venta queda en tu teléfono con la etiqueta <span class="etiqueta e-pendiente">Pendiente de envío</span>.</p>
+    <figure class="tel"><img src="{{img:17-pendiente-envio}}" alt="Venta con la etiqueta Pendiente de envío"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">4</span>No se pierde</h3>
+    <p>Aunque cierres la app o apagues el teléfono, la venta sigue guardada y pendiente.</p>
+    <figure class="tel"><img src="{{img:18-pendiente-tras-reiniciar}}" alt="La venta sigue pendiente después de cerrar y abrir la app"></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">5</span>Vuelve la señal: se envía sola</h3>
+    <p>Apenas el teléfono vuelve a tener señal, la venta viaja a la oficina. La etiqueta naranja cambia por la <span class="etiqueta e-hora">hora</span> en que <b>terminaste</b> la venta, no la hora en que se envió.</p>
+    <figure class="tel"><img src="{{img:19-enviada-al-volver-senal}}" alt="La venta ya enviada muestra la hora 13:01"></figure>
+    <div class="aviso bien"><strong>No se duplica</strong>Aunque la app intente enviarla más de una vez, en la oficina queda una sola venta.</div>
+  </div>
+</section>
+
+<section id="oficina">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>En la oficina</h2><span class="cuenta">4 de 6</span></div>
+  <p class="bajada">Lo que pasa con tu venta después de que llega.</p>
+
+  <div class="lamina">
+    <h3><span class="paso">1</span>La oficina ve tu venta</h3>
+    <p>Tu venta aparece en «Ventas por Facturar», con la hora en que la terminaste.</p>
+    <figure class="web"><img src="{{img:web-01-por-facturar}}" alt="Sistema de la oficina: ventas por facturar"><figcaption>Parte de la pantalla de la oficina.</figcaption></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">2</span>La oficina la factura</h3>
+    <p>Cuando se factura, la venta queda con su número de factura.</p>
+    <figure class="web"><img src="{{img:web-04-facturadas}}" alt="Sistema de la oficina: venta facturada con su número de factura"><figcaption>Parte de la pantalla de la oficina.</figcaption></figure>
+  </div>
+
+  <div class="lamina">
+    <h3><span class="paso">3</span>En tu teléfono se ve en verde</h3>
+    <p>Una venta facturada aparece en verde, con un <span class="etiqueta e-facturada">candado</span>. Ya no se puede modificar.</p>
+    <figure class="tel"><img src="{{img:20-venta-facturada-lista}}" alt="Venta facturada en verde con candado"></figure>
+    <p style="margin-top:16px">Si tu ruta tiene flete, la factura agrega la línea <b>DISTRIBUCION</b>. Por eso el total final puede ser un poco mayor que el que viste al terminar.</p>
+    <figure class="tel"><img src="{{img:21-venta-facturada-detalle}}" alt="Detalle de la venta facturada con la línea DISTRIBUCION"></figure>
+  </div>
+</section>
+
+<section id="consejos">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Consejos</h2><span class="cuenta">5 de 6</span></div>
+  <div class="lamina">
+    <ul class="lista">
+      <li><b>Abre la app con señal antes de salir a ruta.</b> Así tienes clientes, precios y stock al día.</li>
+      <li><b>Deja la fecha y hora del teléfono en automático.</b> La hora de tus ventas sale del teléfono.</li>
+      <li><b>No borres la app ni sus datos</b> si tienes ventas «Pendiente de envío»: se perderían.</li>
+      <li><b>Revisa la etiqueta de cada venta:</b> <span class="etiqueta e-pendiente">Pendiente de envío</span> todavía no llega; con <span class="etiqueta e-hora">hora</span> ya llegó; <span class="etiqueta e-facturada">verde con candado</span> ya está facturada.</li>
+      <li><b>Si un producto por pieza muestra 0 kg</b>, avisa a la oficina.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="preguntas">
+  <div class="barra"><button class="hamburguesa" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h2>Preguntas frecuentes</h2><span class="cuenta">6 de 6</span></div>
+  <details open>
+    <summary>¿Cuánto demora en enviarse una venta pendiente?</summary>
+    <p>Se envía apenas vuelve la señal. Si no, la app lo vuelve a intentar sola cada 2 minutos y también cada vez que la abres.</p>
+  </details>
+  <details open>
+    <summary>¿Y si se envía dos veces?</summary>
+    <p>No pasa nada: la oficina reconoce que es la misma venta y la guarda una sola vez.</p>
+  </details>
+  <details open>
+    <summary>¿Y si cierro sesión con ventas pendientes?</summary>
+    <p>Las ventas siguen guardadas en el teléfono, pero no se envían hasta que vuelvas a entrar. Lo mejor es esperar a que se envíen antes de cerrar sesión.</p>
+  </details>
+  <details open>
+    <summary>¿Puedo cambiar una venta que ya terminé?</summary>
+    <p>Sí, mientras no esté facturada. Cuando aparece en verde con candado, ya está facturada y no se puede modificar: habla con la oficina.</p>
+  </details>
+  <details open>
+    <summary>¿Por qué el total de la factura es un poco mayor?</summary>
+    <p>Si tu ruta tiene flete, la factura agrega la línea DISTRIBUCION.</p>
+  </details>
+</section>
+
+<footer>Dipalza · Guía para vendedores · Noviembre de 2026</footer>
+</main>
+<div class="velo" hidden></div>
+<nav class="menu" id="menu" aria-label="Contenido">
+  <div class="menu-cabeza"><strong>Tu venta, paso a paso</strong><button class="hamburguesa cerrar" type="button" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <ol>
+      <li><a href="#inicio"><span class="num">↑</span>Inicio</a></li>
+      <li><a href="#viaje"><span class="num">1</span>El viaje de una venta</a></li>
+      <li><a href="#con-senal"><span class="num">2</span>Con señal</a></li>
+      <li><a href="#sin-senal"><span class="num">3</span>Sin señal</a></li>
+      <li><a href="#oficina"><span class="num">4</span>En la oficina</a></li>
+      <li><a href="#consejos"><span class="num">5</span>Consejos</a></li>
+      <li><a href="#preguntas"><span class="num">6</span>Preguntas frecuentes</a></li>
+      <li class="pdf"><a href="ciclo-venta.pdf" download><span class="num">⤓</span>Descargar en PDF</a></li>
+  </ol>
+</nav>
+<script>
+(() => {
+  const cuerpo = document.body, menu = document.getElementById('menu');
+  const velo = document.querySelector('.velo');
+  const botones = document.querySelectorAll('.hamburguesa:not(.cerrar)');
+  let ultimo = null;
+  velo.hidden = false;
+  function abrir(boton) {
+    ultimo = boton;
+    cuerpo.classList.add('menu-abierto');
+    botones.forEach(b => b.setAttribute('aria-expanded', 'true'));
+    (menu.querySelector('a[aria-current="true"]') || menu.querySelector('a')).focus();
+  }
+  function cerrar() {
+    cuerpo.classList.remove('menu-abierto');
+    botones.forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (ultimo) ultimo.focus({ preventScroll: true });
+  }
+  botones.forEach(b => b.addEventListener('click', () => abrir(b)));
+  menu.querySelector('.cerrar').addEventListener('click', cerrar);
+  velo.addEventListener('click', cerrar);
+  menu.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', () => { ultimo = null; cerrar(); }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && cuerpo.classList.contains('menu-abierto')) cerrar(); });
+  // Marca en el menú la sección que se está leyendo.
+  const enlaces = new Map([...menu.querySelectorAll('a[href^="#"]')].map(a => [a.getAttribute('href').slice(1), a]));
+  const vigilante = new IntersectionObserver(entradas => {
+    entradas.forEach(en => {
+      if (!en.isIntersecting) return;
+      enlaces.forEach(a => a.removeAttribute('aria-current'));
+      const a = enlaces.get(en.target.id);
+      if (a) a.setAttribute('aria-current', 'true');
+    });
+  }, { rootMargin: '-45% 0px -50% 0px' });
+  document.querySelectorAll('#inicio, main section').forEach(s => vigilante.observe(s));
+})();
+</script>
+</body>
+</html>
