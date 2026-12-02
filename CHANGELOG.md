@@ -1,3 +1,10 @@
+## [2.21.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.1...v2.21.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* la app acepta rutas sin conducción asociada ([#85](https://github.com/cursorcl/dipalza_mobile/issues/85)) ([c2cf5d0](https://github.com/cursorcl/dipalza_mobile/commit/c2cf5d067129345c78bd1ba6bc308f472ffde9e7))
+
 ## [2.21.1](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.0...v2.21.1) (2026-11-29)
 
 
