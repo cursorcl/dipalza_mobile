@@ -10,13 +10,15 @@ class RutasModel {
   RutasModel(
       {required this.codigo,
       required this.descripcion,
-      required this.codigoConduccion,
-      required this.nombreConduccion});
+      this.codigoConduccion,
+      this.nombreConduccion});
 
   String codigo;
   String descripcion;
-  String codigoConduccion;
-  String nombreConduccion;
+  // Null cuando la ruta no tiene conducción (flete) asociada: rutas nuevas
+  // sincronizadas sin conducción por defecto, o desasociadas desde la consola web.
+  String? codigoConduccion;
+  String? nombreConduccion;
 
   factory RutasModel.fromJson(Map<String, dynamic> json) => RutasModel(
       codigo: json["codigo"],
