@@ -87,8 +87,11 @@ class RutaActualObserver extends NavigatorObserver {
   final ValueNotifier<String?> ruta = ValueNotifier<String?>(null);
 
   // Los callbacks del observer pueden ocurrir durante un build: se difiere.
+  // Se ignoran las rutas que no son páginas (diálogos, menús): no cambian la
+  // pantalla que ve el usuario.
   void _fijar(Route<dynamic>? route) {
-    final nombre = route?.settings.name;
+    if (route is! PageRoute) return;
+    final nombre = route.settings.name;
     scheduleMicrotask(() => ruta.value = nombre);
   }
 
@@ -105,8 +108,38 @@ class RutaActualObserver extends NavigatorObserver {
       _fijar(newRoute);
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _fijar(previousRoute);
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // Flutter notifica las altas antes que las bajas (pushNamedAndRemoveUntil):
+    // solo cuenta si la eliminada era la actual.
+    if (route.settings.name == ruta.value) _fijar(previousRoute);
+  }
+}
+
+/// Pantallas que nunca se cubren: no hay sesión (login, configuración del
+/// servidor, que es la ruta '/') o la sesión exige completar el cambio de
+/// clave.
+bool rutaExentaDeBloqueo(String? ruta) => const {
+      AppRoutes.cambiarClaveObligatorio,
+      AppRoutes.login,
+      '/',
+    }.contains(ruta);
+
+/// Decide si hay que cubrir la app ahora.
+bool debeBloquear(ControlJornada control, String? ruta) =>
+    control.bloqueado && !rutaExentaDeBloqueo(ruta);
+
+/// Mientras la app está bloqueada, el botón atrás del sistema no debe actuar
+/// sobre el `Navigator` oculto. Debe registrarse en `WidgetsBinding` antes de
+/// que se monte el `MaterialApp`: los observadores corren en orden de alta y
+/// el de `WidgetsApp` hace el pop.
+class BloqueoBotonAtras with WidgetsBindingObserver {
+  final ControlJornada control;
+  final ValueListenable<String?> ruta;
+
+  BloqueoBotonAtras({required this.control, required this.ruta});
+
+  @override
+  Future<bool> didPopRoute() async => debeBloquear(control, ruta.value);
 }
 
 /// Envuelve el `Navigator` del `MaterialApp`: reporta cada toque a
@@ -126,8 +159,6 @@ class CapaJornada extends StatelessWidget {
     this.nombreVendedor,
   });
 
-  static const _rutasExentas = {AppRoutes.cambiarClaveObligatorio};
-
   @override
   Widget build(BuildContext context) {
     return Listener(
@@ -137,14 +168,17 @@ class CapaJornada extends StatelessWidget {
         animation: Listenable.merge([control, if (ruta != null) ruta!]),
         child: child,
         builder: (context, navegador) {
-          final bloquear =
-              control.bloqueado && !_rutasExentas.contains(ruta?.value);
+          final bloquear = debeBloquear(control, ruta?.value);
           return Stack(
             children: [
               Positioned.fill(
                 child: ExcludeSemantics(
                   excluding: bloquear,
-                  child: AbsorbPointer(absorbing: bloquear, child: navegador),
+                  child: ExcludeFocus(
+                    excluding: bloquear,
+                    child:
+                        AbsorbPointer(absorbing: bloquear, child: navegador),
+                  ),
                 ),
               ),
               if (bloquear) ...[

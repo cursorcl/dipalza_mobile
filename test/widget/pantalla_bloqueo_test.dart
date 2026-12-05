@@ -83,6 +83,7 @@ void main() {
     late DateTime ahora;
     late ControlJornada control;
     late RutaActualObserver observer;
+    late BloqueoBotonAtras atras;
 
     setUp(() async {
       almacen = _Almacen()
@@ -100,9 +101,14 @@ void main() {
       );
       await control.iniciar();
       observer = RutaActualObserver();
+      atras = BloqueoBotonAtras(control: control, ruta: observer.ruta);
+      WidgetsBinding.instance.addObserver(atras);
     });
 
-    tearDown(() => control.dispose());
+    tearDown(() {
+      WidgetsBinding.instance.removeObserver(atras);
+      control.dispose();
+    });
 
     Widget app({String? Function()? nombre}) => MaterialApp(
           navigatorObservers: [observer],
@@ -185,6 +191,77 @@ void main() {
 
       expect(control.bloqueado, isTrue);
       expect(find.text('Fuera de tu horario de trabajo'), findsNothing);
+    });
+
+    testWidgets('overlay_noBloqueaCambioClaveConReplacement', (tester) async {
+      await tester.pumpWidget(app());
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.pushReplacementNamed('cambiarClaveObligatorio');
+      await tester.pumpAndSettle();
+
+      ahora = DateTime(2026, 12, 4, 18, 30);
+      control.evaluar();
+      await tester.pump();
+
+      expect(find.text('Fuera de tu horario de trabajo'), findsNothing);
+    });
+
+    testWidgets('overlay_unDialogoNoCambiaLaRutaExenta', (tester) async {
+      await tester.pumpWidget(app());
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.pushReplacementNamed('cambiarClaveObligatorio');
+      await tester.pumpAndSettle();
+      showDialog(
+          context: tester.element(find.byKey(const Key('inicio'))),
+          builder: (_) => const AlertDialog(content: Text('aviso')));
+      await tester.pumpAndSettle();
+
+      ahora = DateTime(2026, 12, 4, 18, 30);
+      control.evaluar();
+      await tester.pump();
+
+      expect(find.text('Fuera de tu horario de trabajo'), findsNothing);
+    });
+
+    testWidgets('overlay_botonAtrasNoActuaBajoElBloqueo', (tester) async {
+      await tester.pumpWidget(app());
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.pushNamed('/venta');
+      await tester.pumpAndSettle();
+
+      ahora = DateTime(2026, 12, 4, 18, 30);
+      control.evaluar();
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('venta'), skipOffstage: false),
+          findsOneWidget);
+      expect(nav.canPop(), isTrue);
+
+      ahora = DateTime(2026, 12, 5, 9, 30);
+      control.evaluar();
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('venta')), findsNothing);
+    });
+
+    testWidgets('overlay_quitaElFocoDelCampo', (tester) async {
+      await tester.pumpWidget(app());
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.pushNamed('/venta');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('venta')));
+      await tester.pump();
+      final editable = tester.state<EditableTextState>(find.byType(EditableText));
+      expect(editable.widget.focusNode.hasFocus, isTrue);
+
+      ahora = DateTime(2026, 12, 4, 18, 30);
+      control.evaluar();
+      await tester.pump();
+
+      expect(editable.widget.focusNode.hasFocus, isFalse);
     });
 
     testWidgets('overlay_toqueReportaInteraccion', (tester) async {

@@ -328,10 +328,14 @@ class _MyAppState extends State<MyApp> {
   late StreamSubscription _sessionSub;
   StreamSubscription? _sessionExpiradaBackgroundSub;
   final _rutaObserver = RutaActualObserver();
+  late final BloqueoBotonAtras _bloqueoAtras = BloqueoBotonAtras(
+      control: ControlJornada.instancia, ruta: _rutaObserver.ruta);
 
   @override
   void initState() {
     super.initState();
+    // Antes de que WidgetsApp registre el suyo, para poder frenar el pop.
+    WidgetsBinding.instance.addObserver(_bloqueoAtras);
     _sessionSub = ApiClient().onSessionExpired.listen((_) {
       if (mounted) {
         _handleSessionExpired();
@@ -359,6 +363,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_bloqueoAtras);
     _sessionSub.cancel();
     _sessionExpiradaBackgroundSub?.cancel();
     super.dispose();
