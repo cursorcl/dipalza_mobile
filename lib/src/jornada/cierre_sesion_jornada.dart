@@ -3,6 +3,13 @@ import 'almacen_jornada.dart';
 import 'avisos_jornada.dart';
 import 'control_jornada.dart';
 
+void _registrar(String metodo, Object error) {
+  try {
+    DBLogProvider.db.nuevoLog(
+        creaLogError('cerrarSesionJornada', metodo, error.toString()));
+  } catch (_) {}
+}
+
 /// Limpia lo de la jornada al terminar la sesión: vacía la agenda y las marcas,
 /// cancela los avisos programados y desbloquea la app. NO toca la cola de
 /// eventos: se envía con la siguiente sesión.
@@ -17,15 +24,16 @@ Future<void> cerrarSesionJornada({
   try {
     await (almacen ?? AlmacenJornadaSqlite.instancia).borrarAgendaYMarcas();
   } catch (e) {
-    try {
-      DBLogProvider.db.nuevoLog(creaLogError(
-          'cerrarSesionJornada', 'borrarAgendaYMarcas', e.toString()));
-    } catch (_) {}
+    _registrar('borrarAgendaYMarcas', e);
   }
   try {
     await (cancelarAvisos ?? AvisosJornada.instancia.cancelarTodos)();
-  } catch (_) {}
+  } catch (e) {
+    _registrar('cancelarAvisos', e);
+  }
   try {
     await (reiniciarControl ?? ControlJornada.instancia.reiniciarSesion)();
-  } catch (_) {}
+  } catch (e) {
+    _registrar('reiniciarControl', e);
+  }
 }

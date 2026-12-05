@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:dipalza_movil/src/jornada/cierre_sesion_jornada.dart';
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
 import 'package:dipalza_movil/src/jornada/agenda_provider.dart';
 import 'package:dipalza_movil/src/jornada/almacen_jornada.dart';
 import 'package:dipalza_movil/src/jornada/avisos_jornada.dart';
+import 'package:dipalza_movil/src/jornada/cierre_sesion_jornada.dart';
 import 'package:dipalza_movil/src/jornada/cola_eventos_jornada.dart';
 import 'package:dipalza_movil/src/jornada/control_jornada.dart';
 import 'package:dipalza_movil/src/jornada/pantalla_bloqueo.dart';
@@ -430,8 +430,8 @@ class _MyAppState extends State<MyApp> {
   void _handleSessionExpired() async {
     final prefs = PreferenciasUsuario();
     await prefs.borrarCredenciales();
-    await cerrarSesionJornada();
     await detenerServicioUbicacion();
+    await cerrarSesionJornada();
     AppNavigator.goToLogin();
   }
 

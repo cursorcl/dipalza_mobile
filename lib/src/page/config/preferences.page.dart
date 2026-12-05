@@ -620,8 +620,9 @@ class _ConfiguracionPageState extends State<ConfiguracionPage> {
                 if (salir == true && mounted) {
                   // Limpia tokens/estado y navega a login
                   _prefs.access_token = '';
-                  await cerrarSesionJornada();
+                  // Primero el servicio: vivo podría reescribir la agenda.
                   await detenerServicioUbicacion();
+                  await cerrarSesionJornada();
                   AppNavigator.goToLogin();
                 }
               },
