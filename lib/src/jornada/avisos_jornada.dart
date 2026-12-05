@@ -2,7 +2,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../log/db_log_provider.dart';
-import '../log/log_util.dart';
 import 'agenda_jornada.dart';
 
 /// Id del canal Android de los avisos de jornada.
