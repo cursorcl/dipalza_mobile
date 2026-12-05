@@ -264,6 +264,28 @@ void main() {
       expect(editable.widget.focusNode.hasFocus, isFalse);
     });
 
+    testWidgets('overlay_noCubreElLoginTrasPushNamedAndRemoveUntil',
+        (tester) async {
+      await tester.pumpWidget(app());
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.pushNamed('home');
+      await tester.pumpAndSettle();
+      nav.pushNamed('/venta');
+      await tester.pumpAndSettle();
+
+      ahora = DateTime(2026, 12, 4, 18, 30);
+      control.evaluar();
+      await tester.pump();
+      expect(find.text('Fuera de tu horario de trabajo'), findsOneWidget);
+
+      nav.pushNamedAndRemoveUntil('login', (_) => false);
+      await tester.pumpAndSettle();
+
+      expect(control.bloqueado, isTrue);
+      expect(observer.ruta.value, 'login');
+      expect(find.text('Fuera de tu horario de trabajo'), findsNothing);
+    });
+
     testWidgets('overlay_toqueReportaInteraccion', (tester) async {
       await tester.pumpWidget(app());
       await tester.tap(find.byKey(const Key('inicio')));

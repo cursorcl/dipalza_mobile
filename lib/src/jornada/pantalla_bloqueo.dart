@@ -86,32 +86,39 @@ class PantallaBloqueo extends StatelessWidget {
 class RutaActualObserver extends NavigatorObserver {
   final ValueNotifier<String?> ruta = ValueNotifier<String?>(null);
 
-  // Los callbacks del observer pueden ocurrir durante un build: se difiere.
-  // Se ignoran las rutas que no son páginas (diálogos, menús): no cambian la
-  // pantalla que ve el usuario.
+  // Página superior, llevada de forma síncrona: los callbacks de un mismo
+  // cambio (p. ej. didPush y varios didRemove de pushNamedAndRemoveUntil)
+  // llegan seguidos y no pueden depender del valor ya publicado.
+  PageRoute<dynamic>? _superior;
+
+  // Se publica en un microtask porque los callbacks pueden ocurrir durante un
+  // build. Los que no son páginas (diálogos, menús) no cambian la pantalla
+  // que ve el usuario y se ignoran antes de llegar aquí.
   void _fijar(Route<dynamic>? route) {
-    if (route is! PageRoute) return;
-    final nombre = route.settings.name;
-    scheduleMicrotask(() => ruta.value = nombre);
+    _superior = route is PageRoute ? route : null;
+    scheduleMicrotask(() => ruta.value = _superior?.settings.name);
   }
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _fijar(route);
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute) _fijar(route);
+  }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _fijar(previousRoute);
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute) _fijar(previousRoute);
+  }
 
   @override
-  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
-      _fijar(newRoute);
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute is PageRoute) _fijar(newRoute);
+  }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     // Flutter notifica las altas antes que las bajas (pushNamedAndRemoveUntil):
-    // solo cuenta si la eliminada era la actual.
-    if (route.settings.name == ruta.value) _fijar(previousRoute);
+    // solo cuenta si la eliminada es la página superior actual.
+    if (identical(route, _superior)) _fijar(previousRoute);
   }
 }
 
