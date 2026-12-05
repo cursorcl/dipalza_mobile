@@ -38,7 +38,7 @@ void main() {
     final db = await almacen.database;
     await db.insert('eventos', {
       'tipo': 'TERMINO',
-      'fecha_hora': '2026-12-04T18:24:00-03:00',
+      'fecha_hora': '2026-12-04T18:24:00.000',
     });
     var avisosCancelados = 0;
     var controlReiniciado = 0;
