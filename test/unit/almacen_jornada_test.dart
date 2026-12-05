@@ -3,7 +3,19 @@ import 'dart:io';
 import 'package:dipalza_movil/src/jornada/agenda_jornada.dart';
 import 'package:dipalza_movil/src/jornada/almacen_jornada.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FabricaQueFallaUnaVez extends Mock implements DatabaseFactory {
+  int llamadas = 0;
+
+  @override
+  Future<Database> openDatabase(String path, {OpenDatabaseOptions? options}) {
+    llamadas++;
+    if (llamadas == 1) throw Exception('archivo bloqueado');
+    return databaseFactoryFfi.openDatabase(path, options: options);
+  }
+}
 
 AgendaJornada _agenda() => AgendaJornada([
       DiaAgenda(
@@ -80,5 +92,15 @@ void main() {
     expect(await almacen.leerAgenda(), isNull);
     expect(await almacen.tieneMarca('2026-12-04', 'INICIO'), isFalse);
     expect((await db.query('eventos')).length, 1);
+  });
+
+  test('aperturaFallida_siguienteAccesoReintenta', () async {
+    final fabrica = _FabricaQueFallaUnaVez();
+    final otro = AlmacenJornadaSqlite(
+        rutaArchivo: '${dir.path}/reintento.db', fabrica: fabrica);
+    await expectLater(otro.leerAgenda(), throwsException);
+    expect(await otro.leerAgenda(), isNull);
+    expect(fabrica.llamadas, 2);
+    await otro.cerrar();
   });
 }

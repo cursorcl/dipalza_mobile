@@ -47,4 +47,10 @@ void main() {
         response: Response(requestOptions: _ruta, statusCode: 500)));
     expect(provider.descargar(), throwsA(isA<DioException>()));
   });
+
+  test('descargar_jsonNoParseable_lanza', () async {
+    when(() => dio.get('/api/jornada/agenda')).thenAnswer((_) async =>
+        Response(requestOptions: _ruta, statusCode: 200, data: 'basura'));
+    expect(provider.descargar(), throwsA(isA<TypeError>()));
+  });
 }

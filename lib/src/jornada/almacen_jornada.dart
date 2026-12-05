@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -33,7 +34,11 @@ class AlmacenJornadaSqlite implements AlmacenJornada {
         _fabrica = fabrica;
 
   /// La misma conexión la usa la cola de eventos.
-  Future<Database> get database => _db ??= _abrir();
+  /// Si la apertura falla no se cachea el error: el siguiente acceso reintenta.
+  Future<Database> get database => _db ??= _abrir().catchError((Object e) {
+        _db = null;
+        throw e;
+      });
 
   Future<Database> _abrir() async {
     final fabrica = _fabrica ?? databaseFactory;
@@ -138,6 +143,7 @@ class AlmacenJornadaSqlite implements AlmacenJornada {
   }
 
   /// Solo para tests: libera el archivo.
+  @visibleForTesting
   Future<void> cerrar() async {
     final db = _db;
     _db = null;
