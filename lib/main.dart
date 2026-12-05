@@ -94,7 +94,7 @@ Future<bool> onStart(ServiceInstance service) async {
     almacen: AlmacenJornadaSqlite.instancia,
     provider: AgendaProvider(),
     cola: ColaEventosJornada.instancia,
-    haySesion: () => prefs.refreshToken.isNotEmpty && prefs.vendedor.isNotEmpty,
+    haySesion: () => haySesionJornada(prefs),
     alGuardarAgenda: () => service.invoke(kMensajeAgendaJornadaActualizada),
     alError: (mensaje, error) => _registrarBG('$mensaje: $error', error: true),
   );
@@ -106,6 +106,9 @@ Future<bool> onStart(ServiceInstance service) async {
     // Timer mata el isolate y el servicio deja de reportar sin dejar rastro.
     try {
       _registrarBG('Tick');
+      // Relee credenciales y vendedor en cada tick: tras un cierre de sesión
+      // el servicio sigue vivo y así deja de trabajar con la sesión anterior.
+      await prefs.initPrefs();
       prefs.ultimoCicloGps = await diagnostico.alCiclo();
 
       // Jornada antes de los guards de GPS: el TERMINO y la cola de eventos
@@ -430,6 +433,8 @@ class _MyAppState extends State<MyApp> {
   void _handleSessionExpired() async {
     final prefs = PreferenciasUsuario();
     await prefs.borrarCredenciales();
+    // No detiene el servicio de verdad (no escucha 'stopService'): lo que
+    // evita que reescriba la agenda es que relee la sesión en cada tick.
     await detenerServicioUbicacion();
     await cerrarSesionJornada();
     AppNavigator.goToLogin();

@@ -10,6 +10,15 @@ import 'agenda_provider.dart';
 import 'almacen_jornada.dart';
 import 'cola_eventos_jornada.dart';
 
+/// Hay sesión para la jornada. El cierre de sesión de Configuración solo
+/// vacía el access_token (y eso persiste); la sesión expirada borra todas las
+/// credenciales. El servicio en segundo plano lo evalúa tras releer las
+/// preferencias en cada tick.
+bool haySesionJornada(PreferenciasUsuario prefs) =>
+    prefs.access_token.isNotEmpty &&
+    prefs.refreshToken.isNotEmpty &&
+    prefs.vendedor.isNotEmpty;
+
 /// Decide si la app está habilitada o bloqueada según la agenda de jornada y
 /// registra INICIO / ULTIMA_ACTIVIDAD. Ninguno de sus métodos públicos lanza:
 /// los llama un timer o la UI y un fallo de BD o de datos no debe tumbarlos.
@@ -18,10 +27,7 @@ class ControlJornada extends ChangeNotifier {
     almacen: AlmacenJornadaSqlite.instancia,
     provider: AgendaProvider(),
     cola: ColaEventosJornada.instancia,
-    haySesion: () {
-      final prefs = PreferenciasUsuario();
-      return prefs.refreshToken.isNotEmpty && prefs.vendedor.isNotEmpty;
-    },
+    haySesion: () => haySesionJornada(PreferenciasUsuario()),
     ultimaPosicion: () => Geolocator.getLastKnownPosition(),
   );
 

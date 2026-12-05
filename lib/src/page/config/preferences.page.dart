@@ -620,7 +620,9 @@ class _ConfiguracionPageState extends State<ConfiguracionPage> {
                 if (salir == true && mounted) {
                   // Limpia tokens/estado y navega a login
                   _prefs.access_token = '';
-                  // Primero el servicio: vivo podría reescribir la agenda.
+                  // El servicio no se detiene de verdad (no escucha
+                  // 'stopService'); no reescribe la agenda porque relee la
+                  // sesión en cada tick y sin access_token no trabaja.
                   await detenerServicioUbicacion();
                   await cerrarSesionJornada();
                   AppNavigator.goToLogin();
