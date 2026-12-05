@@ -11,7 +11,8 @@ String formatearHoraAgenda(DateTime fecha) =>
 String formatearFechaAgenda(DateTime fecha) =>
     '${_dos(fecha.day)}-${_dos(fecha.month)}-${fecha.year.toString().padLeft(4, '0')}';
 
-String _formatearFechaIso(DateTime fecha) =>
+/// `yyyy-MM-dd` (fecha local), clave de las marcas diarias.
+String claveFechaAgenda(DateTime fecha) =>
     '${fecha.year.toString().padLeft(4, '0')}-${_dos(fecha.month)}-${_dos(fecha.day)}';
 
 class DiaAgenda {
@@ -43,7 +44,7 @@ class DiaAgenda {
   }
 
   Map<String, dynamic> toJson() => {
-        'fecha': _formatearFechaIso(fecha),
+        'fecha': claveFechaAgenda(fecha),
         'trabaja': trabaja,
         'entrada': entrada,
         'salida': salida,
