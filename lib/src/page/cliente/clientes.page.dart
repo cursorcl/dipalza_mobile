@@ -1,4 +1,8 @@
 import 'package:dipalza_movil/src/bloc/clientes_bloc.dart';
+import 'package:dipalza_movil/src/cliente_posicion/almacen_posicion_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/boton_ubicacion_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/cola_posiciones_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/registro_posicion_cliente.dart';
 import 'package:dipalza_movil/src/model/clientes_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/share/app_routes.dart';
@@ -40,10 +44,38 @@ class _ClientesPageState extends State<ClientesPage> {
   TextEditingController controller = new TextEditingController();
   bool _verBuscar = false;
 
+  final AlmacenPosicionCliente _almacenPosicion =
+      AlmacenPosicionClienteSqlite.instancia;
+  late final RegistroPosicionCliente _registroPosicion = RegistroPosicionCliente(
+      cola: ColaPosicionesCliente.instancia, almacen: _almacenPosicion);
+  Map<String, DateTime> _ubicaciones = {};
+
   @override
   void initState() {
     super.initState();
     _clientesBloc.ensureFresh();
+    _cargarUbicaciones();
+    _sincronizarUbicaciones();
+  }
+
+  /// Lee las marcas locales para pintar los íconos.
+  Future<void> _cargarUbicaciones() async {
+    try {
+      final marcas = await _almacenPosicion.registradas();
+      if (!mounted) return;
+      setState(() => _ubicaciones = marcas);
+    } catch (_) {
+      // Sin marcas locales los íconos salen vacíos; no se bloquea la lista.
+    }
+  }
+
+  /// En segundo plano: trae las del server, envía los pendientes y recarga.
+  Future<void> _sincronizarUbicaciones() async {
+    final cola = ColaPosicionesCliente.instancia;
+    await cola.refrescarRegistradas();
+    await cola.enviarPendientes();
+    if (!mounted) return;
+    await _cargarUbicaciones();
   }
 
   Future<void> getListaClientesRefrescar() => _clientesBloc.forceRefresh();
@@ -267,6 +299,13 @@ class _ClientesPageState extends State<ClientesPage> {
                 ],
               ],
             ),
+          ),
+          BotonUbicacionCliente(
+            rut: cliente.rut,
+            codigo: cliente.codigo,
+            registradaEn: _ubicaciones[clienteKey(cliente.rut, cliente.codigo)],
+            registro: _registroPosicion,
+            alRegistrar: _cargarUbicaciones,
           ),
           // En Últimas Ventas tocar el cliente ya muestra sus ventas: el
           // botón de historial sobra.
