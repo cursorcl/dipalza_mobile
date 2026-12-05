@@ -95,6 +95,7 @@ Future<bool> onStart(ServiceInstance service) async {
     cola: ColaEventosJornada.instancia,
     haySesion: () => prefs.refreshToken.isNotEmpty && prefs.vendedor.isNotEmpty,
     alGuardarAgenda: () => service.invoke(kMensajeAgendaJornadaActualizada),
+    alError: (mensaje, error) => _registrarBG('$mensaje: $error', error: true),
   );
 
   _registrarBG('Servicio iniciado, timer de 30 s creado');

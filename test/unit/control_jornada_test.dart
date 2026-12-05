@@ -367,6 +367,23 @@ void main() {
     c.dispose();
   });
 
+  test('recargarAgenda_agendaBorrada_limpiaCachesYReRegistraInicio', () async {
+    almacen.agenda = _agendaHoy();
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    expect(encolados.where((e) => e.tipo == TipoEventoJornada.INICIO),
+        hasLength(1));
+    await almacen.borrarAgendaYMarcas();
+    await c.recargarAgenda();
+    almacen.agenda = _agendaHoy();
+    await c.recargarAgenda();
+    await c.alInteractuar();
+    expect(encolados.where((e) => e.tipo == TipoEventoJornada.INICIO),
+        hasLength(2));
+    c.dispose();
+  });
+
   Position pos(double lat, double lon) => Position(
       latitude: lat,
       longitude: lon,

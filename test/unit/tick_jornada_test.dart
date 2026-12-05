@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dipalza_movil/src/jornada/agenda_jornada.dart';
 import 'package:dipalza_movil/src/jornada/agenda_provider.dart';
 import 'package:dipalza_movil/src/jornada/almacen_jornada.dart';
@@ -63,6 +65,7 @@ void main() {
   late DateTime ahora;
   late List<EventoJornada> encolados;
   late int avisosUi;
+  late List<String> errores;
 
   setUpAll(() {
     registerFallbackValue(EventoJornada(
@@ -76,6 +79,7 @@ void main() {
     ahora = DateTime(2026, 12, 4, 10, 0);
     encolados = [];
     avisosUi = 0;
+    errores = [];
     when(() => cola.encolar(any())).thenAnswer((i) async {
       encolados.add(i.positionalArguments.first as EventoJornada);
     });
@@ -90,6 +94,7 @@ void main() {
         haySesion: () => sesion,
         reloj: () => ahora,
         alGuardarAgenda: () => avisosUi++,
+        alError: (m, e) => errores.add('$m: $e'),
       );
 
   test('tick_descargaCada60Min', () async {
@@ -241,4 +246,61 @@ void main() {
     await t.alTick();
     verify(() => cola.enviarPendientes()).called(3);
   });
+
+  test('tick_almacenFalla_invocaAlErrorYSigue', () async {
+    final roto = _AlmacenRoto();
+    final t = TickJornada(
+      almacen: roto,
+      provider: provider,
+      cola: cola,
+      haySesion: () => true,
+      reloj: () => ahora,
+      alError: (m, e) => errores.add('$m: $e'),
+    );
+    expect(await t.alTick(), isTrue);
+    expect(errores, isNotEmpty);
+    verify(() => cola.enviarPendientes()).called(1);
+  });
+
+  test('tick_falloAgendaDescargadaEn_igualRegistraTermino', () async {
+    final a = _AlmacenFallaDescargadaEn()
+      ..agenda = _agenda()
+      ..marcas['2026-12-04|INICIO'] = null;
+    ahora = DateTime(2026, 12, 4, 22, 0);
+    final t = TickJornada(
+      almacen: a,
+      provider: provider,
+      cola: cola,
+      haySesion: () => true,
+      reloj: () => ahora,
+      alError: (m, e) => errores.add('$m: $e'),
+    );
+    expect(await t.alTick(), isFalse);
+    expect(errores, isNotEmpty);
+    expect(encolados, hasLength(1));
+  });
+
+  test('tick_descargaSolapada_noDescargaDosVeces', () async {
+    final c = Completer<AgendaJornada?>();
+    when(() => provider.descargar()).thenAnswer((_) => c.future);
+    final t = tick();
+    final p1 = t.alTick();
+    await Future<void>.delayed(Duration.zero);
+    final p2 = t.alTick();
+    c.complete(_agenda());
+    await Future.wait([p1, p2]);
+    verify(() => provider.descargar()).called(1);
+  });
+}
+
+class _AlmacenRoto extends _AlmacenMemoria {
+  @override
+  Future<AgendaJornada?> leerAgenda() async => throw Exception('db rota');
+  @override
+  Future<DateTime?> agendaDescargadaEn() async => throw Exception('db rota');
+}
+
+class _AlmacenFallaDescargadaEn extends _AlmacenMemoria {
+  @override
+  Future<DateTime?> agendaDescargadaEn() async => throw Exception('db rota');
 }

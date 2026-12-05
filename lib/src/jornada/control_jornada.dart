@@ -85,8 +85,7 @@ class ControlJornada extends ChangeNotifier {
     }
   }
 
-  static String _clave(DateTime f) => '${f.year.toString().padLeft(4, '0')}-'
-      '${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
+  static String _clave(DateTime f) => claveFechaAgenda(f);
 
   void _error(String metodo, Object e) {
     try {
@@ -134,7 +133,12 @@ class ControlJornada extends ChangeNotifier {
     try {
       final agenda = await _almacen.leerAgenda();
       _agenda = agenda;
-      if (agenda != null) await _reprogramar(agenda);
+      if (agenda != null) {
+        await _reprogramar(agenda);
+      } else {
+        // El servicio borró la agenda (404): las marcas también se borraron.
+        _limpiarCaches();
+      }
     } catch (e) {
       _error('recargarAgenda', e);
     }

@@ -22,6 +22,7 @@ class TickJornada {
   final bool Function() _haySesion;
   final DateTime Function() _reloj;
   final void Function()? _alGuardarAgenda;
+  final void Function(String mensaje, Object error)? _alError;
 
   /// Momento a partir del cual toca volver a descargar, según el último
   /// intento hecho por este isolate. Evita reintentar en cada tick si la
@@ -35,28 +36,41 @@ class TickJornada {
     required bool Function() haySesion,
     DateTime Function()? reloj,
     void Function()? alGuardarAgenda,
+    void Function(String mensaje, Object error)? alError,
   })  : _almacen = almacen,
         _provider = provider,
         _cola = cola,
         _haySesion = haySesion,
         _reloj = reloj ?? DateTime.now,
-        _alGuardarAgenda = alGuardarAgenda;
+        _alGuardarAgenda = alGuardarAgenda,
+        _alError = alError;
 
   /// Devuelve si se debe pedir posición GPS en este tick.
   Future<bool> alTick() async {
     AgendaJornada? agenda;
     try {
       await _renovarAgenda();
+    } catch (e) {
+      _reportar('Error renovando la agenda', e);
+    }
+    try {
       agenda = await _almacen.leerAgenda();
       if (agenda != null) await _registrarTermino(agenda);
-    } catch (_) {
+    } catch (e) {
       // Un fallo del almacén no debe impedir el envío ni el GPS.
+      _reportar('Error registrando el término de jornada', e);
     }
     await _cola.enviarPendientes();
 
     if (agenda == null || !_haySesion()) return true;
     final ahora = _reloj();
     return !(agenda.cubre(ahora) && !agenda.dentroDeHorario(ahora));
+  }
+
+  void _reportar(String mensaje, Object error) {
+    try {
+      _alError?.call(mensaje, error);
+    } catch (_) {}
   }
 
   Future<void> _renovarAgenda() async {
@@ -73,6 +87,9 @@ class TickJornada {
       if (agendaVigente) return;
     }
 
+    // Reserva el próximo intento antes de esperar la red: un tick solapado no
+    // descarga por segunda vez.
+    _proximaDescarga = ahora.add(_reintentoTrasError);
     try {
       final nueva = await _provider.descargar();
       _proximaDescarga = ahora.add(_intervaloDescarga);
@@ -82,9 +99,9 @@ class TickJornada {
         await _almacen.guardarAgenda(nueva, ahora);
       }
       _alGuardarAgenda?.call();
-    } catch (_) {
-      // Se conserva la agenda anterior.
-      _proximaDescarga = ahora.add(_reintentoTrasError);
+    } catch (e) {
+      // Se conserva la agenda anterior; el próximo intento ya quedó a 5 min.
+      _reportar('Error descargando la agenda', e);
     }
   }
 
