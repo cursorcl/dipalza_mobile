@@ -17,7 +17,9 @@ import 'package:dipalza_movil/src/share/app.navigator.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:dipalza_movil/src/utils/alert_util.dart' as alertUtil;
 import 'package:dipalza_movil/src/utils/utils.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -357,6 +359,13 @@ class _LoginPageState extends State<LoginPage> {
       prefs.refreshToken = response.refreshToken;
       prefs.tipo = response.tipo;
       await notificarCredencialesActualizadas();
+      // Tras un logout el servicio quedó detenido: en Android se vuelve a
+      // iniciar (no hace nada si ya corre, p. ej. login en arranque en frío).
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final servicio = FlutterBackgroundService();
+        await iniciarServicioUbicacion(
+            estaCorriendo: servicio.isRunning, iniciar: servicio.startService);
+      }
       // Sin await: la descarga puede tardar hasta el timeout de red y no debe
       // retrasar la navegación (renovarAgenda no lanza).
       unawaited(ControlJornada.instancia.renovarAgenda());

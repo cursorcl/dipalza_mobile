@@ -24,7 +24,7 @@ Future<void> iniciarServicioUbicacion({
 
 /// Detiene el servicio de ubicación en segundo plano (logout / sesión
 /// expirada). Si el usuario vuelve a iniciar sesión sin reiniciar la app,
-/// el servicio permanece detenido hasta el próximo arranque en frío.
+/// el login lo vuelve a iniciar en Android con [iniciarServicioUbicacion].
 Future<void> detenerServicioUbicacion() async {
   final service = FlutterBackgroundService();
   final running = await service.isRunning();

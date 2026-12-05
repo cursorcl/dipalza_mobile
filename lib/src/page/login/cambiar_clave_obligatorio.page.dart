@@ -1,3 +1,4 @@
+import 'package:dipalza_movil/src/jornada/cierre_sesion_jornada.dart';
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/provider/usuario_provider.dart';
 import 'package:dipalza_movil/src/share/app.navigator.dart';
@@ -151,6 +152,7 @@ class _CambiarClaveObligatorioPageState
 
     if (resp.status == 200) {
       await prefs.borrarCredenciales();
+      await cerrarSesionJornada();
       if (mounted) AppNavigator.goToLogin();
     } else {
       final mensaje =

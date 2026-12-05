@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dipalza_movil/src/jornada/cierre_sesion_jornada.dart';
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
 import 'package:dipalza_movil/src/jornada/agenda_provider.dart';
@@ -429,6 +430,7 @@ class _MyAppState extends State<MyApp> {
   void _handleSessionExpired() async {
     final prefs = PreferenciasUsuario();
     await prefs.borrarCredenciales();
+    await cerrarSesionJornada();
     await detenerServicioUbicacion();
     AppNavigator.goToLogin();
   }
