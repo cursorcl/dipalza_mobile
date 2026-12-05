@@ -340,6 +340,7 @@ void main() {
       ),
     ));
     ControlJornada.instancia.reprogramarAvisos = AvisosJornada.instancia.reprogramar;
+    ControlJornada.instancia.cancelarAvisos = AvisosJornada.instancia.cancelarTodos;
 
     setupLocator();
     runApp(

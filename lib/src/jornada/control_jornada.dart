@@ -46,6 +46,10 @@ class ControlJornada extends ChangeNotifier {
   /// La Task 6 conecta aquí los avisos; se llama al guardar una agenda nueva.
   Future<void> Function(AgendaJornada agenda)? reprogramarAvisos;
 
+  /// Se llama cuando el usuario se queda sin agenda (404): los avisos ya
+  /// programados no deben dispararse.
+  Future<void> Function()? cancelarAvisos;
+
   AgendaJornada? _agenda;
   bool _bloqueado = false;
   Timer? _timer;
@@ -64,6 +68,7 @@ class ControlJornada extends ChangeNotifier {
     DateTime Function()? reloj,
     Future<Position?> Function()? ultimaPosicion,
     this.reprogramarAvisos,
+    this.cancelarAvisos,
     void Function(String metodo, Object error)? registrarError,
   })  : _almacen = almacen,
         _provider = provider,
@@ -144,6 +149,7 @@ class ControlJornada extends ChangeNotifier {
       } else {
         // El servicio borró la agenda (404): las marcas también se borraron.
         _limpiarCaches();
+        await _cancelarAvisos();
       }
     } catch (e) {
       _error('recargarAgenda', e);
@@ -159,6 +165,14 @@ class ControlJornada extends ChangeNotifier {
     }
   }
 
+  Future<void> _cancelarAvisos() async {
+    try {
+      await cancelarAvisos?.call();
+    } catch (e) {
+      _error('cancelarAvisos', e);
+    }
+  }
+
   Future<void> renovarAgenda() async {
     try {
       final nueva = await _provider.descargar();
@@ -168,6 +182,8 @@ class ControlJornada extends ChangeNotifier {
         await _reprogramar(nueva);
       } else {
         _limpiarCaches();
+        // Antes de tocar la BD: un fallo al borrar no deja avisos vivos.
+        await _cancelarAvisos();
         await _almacen.borrarAgendaYMarcas();
       }
     } catch (e) {

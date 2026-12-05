@@ -131,6 +131,40 @@ void main() {
     c.dispose();
   });
 
+  test('renovar404_cancelaAvisos', () async {
+    almacen.agenda = _agendaHoy();
+    when(() => provider.descargar()).thenAnswer((_) async => null);
+    var cancelaciones = 0;
+    final c = control()..cancelarAvisos = () async => cancelaciones++;
+    await c.iniciar();
+    await c.renovarAgenda();
+    expect(cancelaciones, 1);
+    c.dispose();
+  });
+
+  test('recargarAgenda_agendaBorrada_cancelaAvisos', () async {
+    almacen.agenda = _agendaHoy();
+    var cancelaciones = 0;
+    final c = control()..cancelarAvisos = () async => cancelaciones++;
+    await c.iniciar();
+    await almacen.borrarAgendaYMarcas();
+    await c.recargarAgenda();
+    expect(cancelaciones, 1);
+    c.dispose();
+  });
+
+  test('cancelarAvisosFalla_registraErrorYNoLanza', () async {
+    almacen.agenda = _agendaHoy();
+    when(() => provider.descargar()).thenAnswer((_) async => null);
+    final c = control()
+      ..cancelarAvisos = () async => throw Exception('plugin roto');
+    await c.iniciar();
+    await c.renovarAgenda();
+    expect(errores, contains(startsWith('cancelarAvisos')));
+    expect(almacen.agenda, isNull);
+    c.dispose();
+  });
+
   test('control_renovarFalla_conservaAnterior', () async {
     almacen.agenda = _agendaHoy();
     ahora = DateTime(2026, 12, 4, 20, 0);
