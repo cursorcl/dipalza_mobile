@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:geolocator/geolocator.dart';
 
 import 'almacen_posicion_cliente.dart';
@@ -60,8 +58,10 @@ class RegistroPosicionCliente {
     final Position posicion;
     try {
       posicion = await _posicionActual().timeout(_tiempoEspera);
-    } on TimeoutException {
-      return const IntentoRegistro(ResultadoRegistro.sinRespuestaGps);
+    } on LocationServiceDisabledException {
+      return const IntentoRegistro(ResultadoRegistro.sinGps);
+    } on PermissionDeniedException {
+      return const IntentoRegistro(ResultadoRegistro.sinGps);
     } catch (_) {
       return const IntentoRegistro(ResultadoRegistro.sinRespuestaGps);
     }
@@ -70,8 +70,7 @@ class RegistroPosicionCliente {
     }
     final ahora = _reloj();
     // Primero la marca local: el ícono cambia al instante, haya o no señal.
-    await _almacen.marcarRegistrada(rut, codigo, ahora);
-    await _almacen.encolar(PendientePosicionCliente(
+    await _cola.registrarUbicacion(PendientePosicionCliente(
       rut: rut,
       codigo: codigo,
       latitud: posicion.latitude,

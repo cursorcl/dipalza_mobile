@@ -32,7 +32,11 @@ class ColaPosicionesCliente {
   Timer? _timer;
   ServerStatus? _estadoConexion;
   ConnectivityService? _conexion;
-  VoidCallback? _oyente;
+  void Function()? _oyente;
+
+  /// Sube con cada registro y cada envío exitoso: una recarga del server que
+  /// empezó antes de ese cambio trae datos viejos y se descarta.
+  int _generacion = 0;
 
   ColaPosicionesCliente({
     required AlmacenPosicionCliente almacen,
@@ -95,10 +99,24 @@ class ColaPosicionesCliente {
   /// local si la respuesta falla o viene con un formato inesperado.
   Future<void> refrescarRegistradas() async {
     try {
-      final delServer = await _provider.registradasDelVendedor(_vendedor());
+      final vendedor = _vendedor();
+      if (vendedor.isEmpty) return;
+      final generacion = _generacion;
+      final delServer = await _provider.registradasDelVendedor(vendedor);
+      if (generacion != _generacion) return; // hubo un registro o envío en el intertanto
       await _almacen.reemplazarRegistradas(delServer);
     } catch (_) {
       // Sin señal o respuesta rara: se conserva lo que ya hay.
+    }
+  }
+
+  /// Marca y encola la ubicación de un cliente en una sola transacción.
+  Future<void> registrarUbicacion(PendientePosicionCliente p) async {
+    _generacion++;
+    try {
+      await _almacen.registrarUbicacion(p);
+    } finally {
+      _generacion++;
     }
   }
 
@@ -119,6 +137,7 @@ class ColaPosicionesCliente {
       try {
         await _provider.enviar(p, envioEpochMs: _ahoraEpochMs());
         await _almacen.borrarPendiente(p.id!);
+        _generacion++;
       } on DioException catch (e) {
         final status = e.response?.statusCode;
         if (status == 400 || status == 404) {
@@ -132,11 +151,10 @@ class ColaPosicionesCliente {
 
   Future<void> _descartar(PendientePosicionCliente p, int status) async {
     await _almacen.borrarPendiente(p.id!);
+    _generacion++;
     try {
       await _registrarLog(creaLogError('ColaPosicionesCliente', 'enviarPendientes',
           'El server rechazó (HTTP $status) la ubicación de ${clienteKey(p.rut, p.codigo)}; se descarta'));
     } catch (_) {}
   }
 }
-
-typedef VoidCallback = void Function();

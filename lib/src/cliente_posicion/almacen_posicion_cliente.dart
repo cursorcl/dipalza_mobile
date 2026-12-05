@@ -38,6 +38,10 @@ abstract class AlmacenPosicionCliente {
 
   /// Deja solo el último pendiente por cliente; tope de 200 filas.
   Future<void> encolar(PendientePosicionCliente p);
+
+  /// Marca la ubicación como registrada y la encola en una sola transacción:
+  /// ninguna recarga del server puede verlas a medias.
+  Future<void> registrarUbicacion(PendientePosicionCliente p);
   Future<List<PendientePosicionCliente>> pendientes();
   Future<void> borrarPendiente(int id);
 }
@@ -140,21 +144,36 @@ class AlmacenPosicionClienteSqlite implements AlmacenPosicionCliente {
   @override
   Future<void> encolar(PendientePosicionCliente p) async {
     final db = await _base;
-    final clave = clienteKey(p.rut, p.codigo);
+    await db.transaction((tx) => _encolarEn(tx, p));
+  }
+
+  @override
+  Future<void> registrarUbicacion(PendientePosicionCliente p) async {
+    final db = await _base;
     await db.transaction((tx) async {
-      await tx.delete(_pendientes, where: 'clave = ?', whereArgs: [clave]);
-      await tx.insert(_pendientes, {
-        'clave': clave,
-        'rut': p.rut.trim(),
-        'codigo': p.codigo.trim(),
-        'latitud': p.latitud,
-        'longitud': p.longitud,
-        'precision_m': p.precisionM,
-        'registrada_en': p.registradaEn.millisecondsSinceEpoch,
-      });
-      await tx.delete(_pendientes, where: '''id NOT IN (
-          SELECT id FROM $_pendientes ORDER BY id DESC LIMIT $topePendientes)''');
+      await tx.insert(
+        _registradas,
+        {'clave': clienteKey(p.rut, p.codigo), 'en': p.registradaEn.millisecondsSinceEpoch},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await _encolarEn(tx, p);
     });
+  }
+
+  Future<void> _encolarEn(Transaction tx, PendientePosicionCliente p) async {
+    final clave = clienteKey(p.rut, p.codigo);
+    await tx.delete(_pendientes, where: 'clave = ?', whereArgs: [clave]);
+    await tx.insert(_pendientes, {
+      'clave': clave,
+      'rut': p.rut.trim(),
+      'codigo': p.codigo.trim(),
+      'latitud': p.latitud,
+      'longitud': p.longitud,
+      'precision_m': p.precisionM,
+      'registrada_en': p.registradaEn.millisecondsSinceEpoch,
+    });
+    await tx.delete(_pendientes, where: '''id NOT IN (
+        SELECT id FROM $_pendientes ORDER BY id DESC LIMIT $topePendientes)''');
   }
 
   @override

@@ -107,4 +107,16 @@ void main() {
     expect(r.resultado, ResultadoRegistro.sinRespuestaGps);
     expect(await almacen.pendientes(), isEmpty);
   });
+
+  test('registro_servicioDeUbicaciónApagadoAlPedirPosición_sinGps', () async {
+    final r = await registro(pos: () => throw const LocationServiceDisabledException())
+        .registrar('1-9', 'C1');
+    expect(r.resultado, ResultadoRegistro.sinGps);
+  });
+
+  test('registro_permisoDenegadoAlPedirPosición_sinGps', () async {
+    final r = await registro(pos: () => throw const PermissionDeniedException('no'))
+        .registrar('1-9', 'C1');
+    expect(r.resultado, ResultadoRegistro.sinGps);
+  });
 }

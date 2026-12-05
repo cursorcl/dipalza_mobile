@@ -164,4 +164,27 @@ void main() {
     await cola.refrescarRegistradas();
     expect((await almacen.registradas()).keys, ['1-9|C1']);
   });
+
+  test('refrescar_vendedorVacío_noConsultaNiBorra', () async {
+    final sinVendedor = ColaPosicionesCliente(
+        almacen: almacen, provider: provider, registrarLog: (_) async {}, vendedor: () => '');
+    await almacen.marcarRegistrada('1-9', 'C1', DateTime(2026, 1, 1));
+    await sinVendedor.refrescarRegistradas();
+    verifyNever(() => provider.registradasDelVendedor(any()));
+    expect((await almacen.registradas()).keys, ['1-9|C1']);
+  });
+
+  test('refrescar_carreraConRegistro_conservaLaMarca', () async {
+    final gate = Completer<Map<String, DateTime>>();
+    when(() => provider.registradasDelVendedor('V1')).thenAnswer((_) => gate.future);
+    when(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs')))
+        .thenAnswer((_) async {});
+    final refresco = cola.refrescarRegistradas(); // el GET sale antes del registro
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await cola.registrarUbicacion(pend('1-9', 'C1'));
+    await cola.enviarPendientes(); // el PUT termina y borra el pendiente
+    gate.complete({}); // el GET vuelve sin el cliente
+    await refresco;
+    expect((await almacen.registradas()).keys, ['1-9|C1']);
+  });
 }
