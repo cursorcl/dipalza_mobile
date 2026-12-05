@@ -2,6 +2,14 @@ import 'dart:async';
 
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
+import 'package:dipalza_movil/src/jornada/agenda_provider.dart';
+import 'package:dipalza_movil/src/jornada/almacen_jornada.dart';
+import 'package:dipalza_movil/src/jornada/avisos_jornada.dart';
+import 'package:dipalza_movil/src/jornada/cierre_sesion_jornada.dart';
+import 'package:dipalza_movil/src/jornada/cola_eventos_jornada.dart';
+import 'package:dipalza_movil/src/jornada/control_jornada.dart';
+import 'package:dipalza_movil/src/jornada/pantalla_bloqueo.dart';
+import 'package:dipalza_movil/src/jornada/tick_jornada.dart';
 import 'package:dipalza_movil/src/log/crash_reporting.dart';
 import 'package:dipalza_movil/src/log/db_log_provider.dart';
 import 'package:dipalza_movil/src/page/config/server_setup.page.dart';
@@ -30,6 +38,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart' hide ServiceStatus;
 import 'package:provider/provider.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'firebase_options.dart';
 import 'src/bloc/condicion_venta_bloc.dart';
@@ -79,6 +88,17 @@ Future<bool> onStart(ServiceInstance service) async {
           accuracy: LocationAccuracy.high,
         );
 
+  // Jornada: renueva la agenda, registra el TERMINO y envía la cola de
+  // eventos. Se crea una vez para recordar el último intento de descarga.
+  final tickJornada = TickJornada(
+    almacen: AlmacenJornadaSqlite.instancia,
+    provider: AgendaProvider(),
+    cola: ColaEventosJornada.instancia,
+    haySesion: () => haySesionJornada(prefs),
+    alGuardarAgenda: () => service.invoke(kMensajeAgendaJornadaActualizada),
+    alError: (mensaje, error) => _registrarBG('$mensaje: $error', error: true),
+  );
+
   _registrarBG('Servicio iniciado, timer de 30 s creado');
 
   Timer.periodic(const Duration(seconds: 30), (timer) async {
@@ -86,7 +106,24 @@ Future<bool> onStart(ServiceInstance service) async {
     // Timer mata el isolate y el servicio deja de reportar sin dejar rastro.
     try {
       _registrarBG('Tick');
+      // Relee credenciales y vendedor en cada tick: tras un cierre de sesión
+      // el servicio sigue vivo y así deja de trabajar con la sesión anterior.
+      await prefs.initPrefs();
       prefs.ultimoCicloGps = await diagnostico.alCiclo();
+
+      // Jornada antes de los guards de GPS: el TERMINO y la cola de eventos
+      // no dependen del GPS. Un error acá no corta el tick.
+      var pedirPosicion = true;
+      try {
+        pedirPosicion = await tickJornada.alTick();
+      } catch (e, st) {
+        _registrarBG('Error en jornada: $e\n$st', error: true);
+      }
+      if (!pedirPosicion) {
+        _registrarBG('Fuera de horario, sin posición');
+        await _vaciarColaPendiente(apiClient);
+        return;
+      }
 
       // ✅ Guard antes de pedir posición
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -238,6 +275,10 @@ Future<void> initializeService() async {
     description: 'Monitoreo de ubicación para logística',
     importance: Importance.low,        // low evita sonido en notif persistente
   ));
+  // Canal de los avisos locales de fin de jornada (ver avisos_jornada.dart).
+  await flnp
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(kCanalJornada);
 
   await service.configure(
     androidConfiguration: AndroidConfiguration(
@@ -286,6 +327,21 @@ void main() {
     // en Home, con una explicación previa (ver location_permission_service.dart).
     await Permission.notification.request();
 
+    // Avisos locales de jornada: zonas horarias para zonedSchedule e
+    // inicialización del plugin en el isolate principal. El permiso de
+    // notificaciones ya se pidió arriba (Android 13+), no se repite acá.
+    tz_data.initializeTimeZones();
+    await FlutterLocalNotificationsPlugin().initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
+    ));
+    ControlJornada.instancia.reprogramarAvisos = AvisosJornada.instancia.reprogramar;
+    ControlJornada.instancia.cancelarAvisos = AvisosJornada.instancia.cancelarTodos;
+
     setupLocator();
     runApp(
       MultiProvider(
@@ -325,10 +381,16 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late StreamSubscription _sessionSub;
   StreamSubscription? _sessionExpiradaBackgroundSub;
+  StreamSubscription? _agendaActualizadaSub;
+  final _rutaObserver = RutaActualObserver();
+  late final BloqueoBotonAtras _bloqueoAtras = BloqueoBotonAtras(
+      control: ControlJornada.instancia, ruta: _rutaObserver.ruta);
 
   @override
   void initState() {
     super.initState();
+    // Antes de que WidgetsApp registre el suyo, para poder frenar el pop.
+    WidgetsBinding.instance.addObserver(_bloqueoAtras);
     _sessionSub = ApiClient().onSessionExpired.listen((_) {
       if (mounted) {
         _handleSessionExpired();
@@ -344,26 +406,38 @@ class _MyAppState extends State<MyApp> {
       }
     });
 
+    // El servicio guardó (o borró) la agenda: recargarla, reprogramar avisos
+    // y reevaluar el bloqueo.
+    _agendaActualizadaSub = FlutterBackgroundService()
+        .on(kMensajeAgendaJornadaActualizada)
+        .listen((_) => ControlJornada.instancia.recargarAgenda());
+
     // Ventas armadas sin señal: se envían solas al abrir la app, al volver la
     // conexión y cada 2 minutos.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       SincronizadorVentas.instancia.iniciar(context.read<ConnectivityService>());
       PrecargaDatosVenta.instancia.iniciar(context.read<ConnectivityService>());
+      ControlJornada.instancia.iniciar();
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_bloqueoAtras);
     _sessionSub.cancel();
     _sessionExpiradaBackgroundSub?.cancel();
+    _agendaActualizadaSub?.cancel();
     super.dispose();
   }
 
   void _handleSessionExpired() async {
     final prefs = PreferenciasUsuario();
     await prefs.borrarCredenciales();
+    // No detiene el servicio de verdad (no escucha 'stopService'): lo que
+    // evita que reescriba la agenda es que relee la sesión en cada tick.
     await detenerServicioUbicacion();
+    await cerrarSesionJornada();
     AppNavigator.goToLogin();
   }
 
@@ -378,6 +452,13 @@ class _MyAppState extends State<MyApp> {
       title: 'Diplaza App.',
       navigatorKey: AppNavigator.navigatorKey,
       onGenerateRoute: AppRouter.generateRoute,
+      navigatorObservers: [_rutaObserver],
+      builder: (context, navegador) => CapaJornada(
+        control: ControlJornada.instancia,
+        ruta: _rutaObserver.ruta,
+        nombreVendedor: () => PreferenciasUsuario().name,
+        child: navegador ?? const SizedBox.shrink(),
+      ),
       home: PreferenciasUsuario().servidorHost.isEmpty
           ? const ServerSetupPage()
           : const AuthGate(),

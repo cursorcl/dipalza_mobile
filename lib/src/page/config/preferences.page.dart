@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../jornada/cierre_sesion_jornada.dart';
 import '../../model/rutas_model.dart';
 import '../../provider/vendedor_ruta_provider.dart';
 import '../../services/api_client.dart';
@@ -619,7 +620,11 @@ class _ConfiguracionPageState extends State<ConfiguracionPage> {
                 if (salir == true && mounted) {
                   // Limpia tokens/estado y navega a login
                   _prefs.access_token = '';
+                  // El servicio no se detiene de verdad (no escucha
+                  // 'stopService'); no reescribe la agenda porque relee la
+                  // sesión en cada tick y sin access_token no trabaja.
                   await detenerServicioUbicacion();
+                  await cerrarSesionJornada();
                   AppNavigator.goToLogin();
                 }
               },
