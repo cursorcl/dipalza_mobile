@@ -1,5 +1,4 @@
 import '../log/db_log_provider.dart';
-import '../log/log_util.dart';
 import 'almacen_jornada.dart';
 import 'avisos_jornada.dart';
 import 'control_jornada.dart';
