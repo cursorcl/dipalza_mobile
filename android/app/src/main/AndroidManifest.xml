@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Mitiga ForegroundServiceDidNotStartInTimeException en fabricantes agresivos
          con el ahorro de batería (Samsung Device Care en particular): sin esto, el
          OS puede demorar el arranque del servicio de ubicación más allá del límite
@@ -29,6 +30,18 @@
         android:icon="@mipmap/launcher_icon"
         android:label="Ventas"
         android:usesCleartextTraffic="true">
+
+        <!-- Avisos locales de jornada (flutter_local_notifications): sin estos
+             receptores la alarma programada no se muestra ni sobrevive a un reinicio. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
 
         <service
             android:name="id.flutter.flutter_background_service.BackgroundService"
