@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
 import 'package:dipalza_movil/src/log/crash_reporting.dart';
+import 'package:dipalza_movil/src/jornada/avisos_jornada.dart';
 import 'package:dipalza_movil/src/jornada/control_jornada.dart';
 import 'package:dipalza_movil/src/jornada/pantalla_bloqueo.dart';
 import 'package:dipalza_movil/src/log/db_log_provider.dart';
@@ -32,6 +33,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart' hide ServiceStatus;
 import 'package:provider/provider.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
 
 import 'firebase_options.dart';
 import 'src/bloc/condicion_venta_bloc.dart';
@@ -240,6 +242,10 @@ Future<void> initializeService() async {
     description: 'Monitoreo de ubicación para logística',
     importance: Importance.low,        // low evita sonido en notif persistente
   ));
+  // Canal de los avisos locales de fin de jornada (ver avisos_jornada.dart).
+  await flnp
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(kCanalJornada);
 
   await service.configure(
     androidConfiguration: AndroidConfiguration(
@@ -287,6 +293,16 @@ void main() {
     // service en Android 13+). El permiso de ubicación se pide más adelante,
     // en Home, con una explicación previa (ver location_permission_service.dart).
     await Permission.notification.request();
+
+    // Avisos locales de jornada: zonas horarias para zonedSchedule e
+    // inicialización del plugin en el isolate principal. El permiso de
+    // notificaciones ya se pidió arriba (Android 13+), no se repite acá.
+    tz_data.initializeTimeZones();
+    await FlutterLocalNotificationsPlugin().initialize(const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+      iOS: DarwinInitializationSettings(),
+    ));
+    ControlJornada.instancia.reprogramarAvisos = AvisosJornada.instancia.reprogramar;
 
     setupLocator();
     runApp(
