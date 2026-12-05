@@ -43,6 +43,8 @@ class ControlJornada extends ChangeNotifier {
   AgendaJornada? _agenda;
   bool _bloqueado = false;
   Timer? _timer;
+  bool _eliminado = false;
+  int _generacion = 0;
 
   String? _fechaInicioRegistrado;
   Future<void>? _inicioEnCurso;
@@ -67,9 +69,21 @@ class ControlJornada extends ChangeNotifier {
 
   bool get bloqueado => _bloqueado;
 
-  DiaAgenda? get hoy => _agenda?.diaDe(_reloj());
+  DiaAgenda? get hoy {
+    try {
+      return _agenda?.diaDe(_reloj());
+    } catch (_) {
+      return null;
+    }
+  }
 
-  DateTime? get proximaEntrada => _agenda?.proximaEntrada(_reloj());
+  DateTime? get proximaEntrada {
+    try {
+      return _agenda?.proximaEntrada(_reloj());
+    } catch (_) {
+      return null;
+    }
+  }
 
   static String _clave(DateTime f) => '${f.year.toString().padLeft(4, '0')}-'
       '${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
@@ -88,23 +102,28 @@ class ControlJornada extends ChangeNotifier {
   }
 
   Future<void> iniciar() async {
+    final generacion = _generacion;
     try {
       _agenda = await _almacen.leerAgenda();
     } catch (e) {
       _error('iniciar', e);
     }
+    // Si se detuvo o eliminó mientras se leía la agenda, no se arranca nada.
+    if (_eliminado || generacion != _generacion) return;
     evaluar();
     _timer?.cancel();
     _timer = Timer.periodic(_intervaloEvaluacion, (_) => evaluar());
   }
 
   void detener() {
+    _generacion++;
     _timer?.cancel();
     _timer = null;
   }
 
   @override
   void dispose() {
+    _eliminado = true;
     detener();
     super.dispose();
   }
@@ -138,7 +157,7 @@ class ControlJornada extends ChangeNotifier {
         _agenda = nueva;
         await _reprogramar(nueva);
       } else {
-        _agenda = null;
+        _limpiarCaches();
         await _almacen.borrarAgendaYMarcas();
       }
     } catch (e) {
@@ -147,7 +166,21 @@ class ControlJornada extends ChangeNotifier {
     evaluar();
   }
 
+  void _limpiarCaches() {
+    _agenda = null;
+    _fechaInicioRegistrado = null;
+    _ultimaEscritura = null;
+  }
+
+  /// Cierre de sesión: olvida la agenda y las cachés en memoria del usuario
+  /// anterior (la BD la vacía quien cierra la sesión) y queda desbloqueado.
+  Future<void> reiniciarSesion() async {
+    _limpiarCaches();
+    evaluar();
+  }
+
   void evaluar() {
+    if (_eliminado) return;
     var nuevo = false;
     try {
       final agenda = _agenda;
@@ -182,10 +215,14 @@ class ControlJornada extends ChangeNotifier {
     }
   }
 
-  Future<void> alPasarASegundoPlano() => _encolarUltimaActividad();
+  Future<void> alPasarASegundoPlano() async {
+    if (!_haySesion()) return;
+    await _encolarUltimaActividad();
+  }
 
   Future<void> alInteractuar() async {
     try {
+      if (!_haySesion()) return;
       final agenda = _agenda;
       final ahora = _reloj();
       if (agenda == null || !agenda.dentroDeHorario(ahora)) return;
@@ -198,6 +235,7 @@ class ControlJornada extends ChangeNotifier {
       }
       final ultima = _ultimaEscritura;
       if (ultima != null &&
+          _clave(ultima) == fecha &&
           ahora.difference(ultima).inMinutes < 1 &&
           !ahora.isBefore(ultima)) {
         return;

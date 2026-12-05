@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:dipalza_movil/src/jornada/agenda_jornada.dart';
 import 'package:dipalza_movil/src/jornada/agenda_provider.dart';
 import 'package:dipalza_movil/src/jornada/almacen_jornada.dart';
 import 'package:dipalza_movil/src/jornada/cola_eventos_jornada.dart';
 import 'package:dipalza_movil/src/jornada/control_jornada.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -62,6 +65,7 @@ void main() {
   late bool sesion;
   late List<EventoJornada> encolados;
   late List<String> errores;
+  Future<Position?> Function()? posicion;
 
   setUpAll(() {
     registerFallbackValue(EventoJornada(
@@ -76,6 +80,7 @@ void main() {
     sesion = true;
     encolados = [];
     errores = [];
+    posicion = null;
     when(() => cola.encolar(any())).thenAnswer((i) async {
       encolados.add(i.positionalArguments.first as EventoJornada);
     });
@@ -89,7 +94,7 @@ void main() {
         cola: cola,
         haySesion: () => sesion,
         reloj: () => ahora,
-        ultimaPosicion: null,
+        ultimaPosicion: posicion == null ? null : () => posicion!(),
         reprogramarAvisos: avisos,
         registrarError: (m, e) => errores.add('$m: $e'),
       );
@@ -254,6 +259,150 @@ void main() {
     await c.iniciar();
     expect(c.bloqueado, isFalse);
     expect(errores, isNotEmpty);
+    c.dispose();
+  });
+
+  test('interaccion_sinSesion_noRegistra', () async {
+    almacen.agenda = _agendaHoy();
+    final c = control();
+    await c.iniciar();
+    sesion = false;
+    await c.alInteractuar();
+    await c.alPasarASegundoPlano();
+    expect(encolados, isEmpty);
+    expect(almacen.marcas, isEmpty);
+    c.dispose();
+  });
+
+  test('reiniciarSesion_permiteNuevoInicioElMismoDia', () async {
+    almacen.agenda = _agendaHoy();
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    await almacen.borrarAgendaYMarcas();
+    await c.reiniciarSesion();
+    expect(c.bloqueado, isFalse);
+    expect(c.hoy, isNull);
+    encolados.clear();
+    almacen.agenda = _agendaHoy();
+    await c.recargarAgenda();
+    await c.alInteractuar();
+    expect(encolados.where((e) => e.tipo == TipoEventoJornada.INICIO),
+        hasLength(1));
+    c.dispose();
+  });
+
+  test('renovar404_reiniciaCachesYPermiteNuevoInicio', () async {
+    almacen.agenda = _agendaHoy();
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    when(() => provider.descargar()).thenAnswer((_) async => null);
+    await c.renovarAgenda();
+    encolados.clear();
+    almacen.agenda = _agendaHoy();
+    await c.recargarAgenda();
+    await c.alInteractuar();
+    expect(encolados.where((e) => e.tipo == TipoEventoJornada.INICIO),
+        hasLength(1));
+    c.dispose();
+  });
+
+  test('dispose_durante_renovacion_noLanza', () async {
+    final completer = Completer<AgendaJornada?>();
+    when(() => provider.descargar()).thenAnswer((_) => completer.future);
+    final c = control();
+    final f = c.renovarAgenda();
+    c.dispose();
+    completer.complete(_agendaHoy());
+    await f;
+    expect(errores, isEmpty);
+  });
+
+  test('detener_durante_iniciar_noCreaTimer', () async {
+    almacen.agenda = _agendaHoy();
+    final c = control();
+    final f = c.iniciar();
+    c.dispose();
+    await f;
+    expect(c.bloqueado, isFalse);
+  });
+
+  test('ultimaActividad_otroDia_escribeAunqueNoPaseUnMinuto', () async {
+    almacen.agenda = AgendaJornada([
+      DiaAgenda(
+          fecha: DateTime(2026, 12, 4),
+          trabaja: true,
+          entrada: '09:00',
+          salida: '23:59',
+          origen: 'BASE'),
+      DiaAgenda(
+          fecha: DateTime(2026, 12, 5),
+          trabaja: true,
+          entrada: '00:00',
+          salida: '18:00',
+          origen: 'BASE'),
+    ]);
+    ahora = DateTime(2026, 12, 4, 23, 58, 50);
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    ahora = DateTime(2026, 12, 5, 0, 0, 10);
+    await c.alInteractuar();
+    expect(
+        await almacen.valorMarca('2026-12-05', 'ULTIMA_ACTIVIDAD'), isNotNull);
+    c.dispose();
+  });
+
+  test('recargarAgenda_leeAlmacenReprogramaYEvalua', () async {
+    final recibidas = <AgendaJornada>[];
+    final c = control(avisos: (a) async => recibidas.add(a));
+    await c.iniciar();
+    expect(c.bloqueado, isFalse);
+    almacen.agenda = _agendaHoy();
+    ahora = DateTime(2026, 12, 4, 20, 0);
+    await c.recargarAgenda();
+    expect(recibidas, hasLength(1));
+    expect(c.bloqueado, isTrue);
+    c.dispose();
+  });
+
+  Position pos(double lat, double lon) => Position(
+      latitude: lat,
+      longitude: lon,
+      timestamp: ahora,
+      accuracy: 1,
+      altitude: 0,
+      altitudeAccuracy: 1,
+      heading: 0,
+      headingAccuracy: 1,
+      speed: 0,
+      speedAccuracy: 1);
+
+  test('inicio_conPosicion_llevaCoordenadas', () async {
+    almacen.agenda = _agendaHoy();
+    posicion = () async => pos(-39.8, -73.2);
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    final inicio =
+        encolados.firstWhere((e) => e.tipo == TipoEventoJornada.INICIO);
+    expect(inicio.latitud, -39.8);
+    expect(inicio.longitud, -73.2);
+    c.dispose();
+  });
+
+  test('inicio_posicionLenta_vaSinPosicion', () async {
+    almacen.agenda = _agendaHoy();
+    posicion = () =>
+        Future.delayed(const Duration(seconds: 4), () => pos(-39.8, -73.2));
+    final c = control();
+    await c.iniciar();
+    await c.alInteractuar();
+    final inicio =
+        encolados.firstWhere((e) => e.tipo == TipoEventoJornada.INICIO);
+    expect(inicio.latitud, isNull);
+    expect(inicio.longitud, isNull);
     c.dispose();
   });
 }
