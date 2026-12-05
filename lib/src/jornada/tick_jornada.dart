@@ -46,7 +46,12 @@ class TickJornada {
         _alError = alError;
 
   /// Devuelve si se debe pedir posición GPS en este tick.
+  ///
+  /// Sin sesión (tras un cierre de sesión el servicio sigue vivo) no se
+  /// descarga, no se registra el TERMINO ni se envía la cola: los eventos
+  /// pendientes esperan a que haya sesión de nuevo.
   Future<bool> alTick() async {
+    if (!_haySesion()) return true;
     AgendaJornada? agenda;
     try {
       await _renovarAgenda();
@@ -62,7 +67,7 @@ class TickJornada {
     }
     await _cola.enviarPendientes();
 
-    if (agenda == null || !_haySesion()) return true;
+    if (agenda == null) return true;
     final ahora = _reloj();
     return !(agenda.cubre(ahora) && !agenda.dentroDeHorario(ahora));
   }
@@ -74,7 +79,6 @@ class TickJornada {
   }
 
   Future<void> _renovarAgenda() async {
-    if (!_haySesion()) return;
     final ahora = _reloj();
     final proxima = _proximaDescarga;
     if (proxima != null) {

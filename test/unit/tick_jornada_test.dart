@@ -135,7 +135,8 @@ void main() {
     final t = tick(sesion: false);
     expect(await t.alTick(), isTrue);
     verifyNever(() => provider.descargar());
-    verify(() => cola.enviarPendientes()).called(1);
+    // La cola espera a que haya sesión (R6).
+    verifyNever(() => cola.enviarPendientes());
   });
 
   test('tick_errorDescarga_conservaAgenda', () async {
@@ -245,6 +246,17 @@ void main() {
     ahora = DateTime(2026, 12, 20, 12, 0);
     await t.alTick();
     verify(() => cola.enviarPendientes()).called(3);
+  });
+
+  test('tick_sinSesion_noEnviaColaNiRegistraTermino', () async {
+    almacen.agenda = _agenda();
+    almacen.descargadaEn = ahora;
+    almacen.marcas['2026-12-04|INICIO'] = null;
+    ahora = DateTime(2026, 12, 4, 18, 30);
+    await tick(sesion: false).alTick();
+    verifyNever(() => cola.enviarPendientes());
+    expect(encolados, isEmpty);
+    expect(almacen.marcas.containsKey('2026-12-04|TERMINO'), isFalse);
   });
 
   test('tick_almacenFalla_invocaAlErrorYSigue', () async {
