@@ -3,10 +3,12 @@ import 'almacen_jornada.dart';
 import 'avisos_jornada.dart';
 import 'control_jornada.dart';
 
+/// Sin await: el log es de mejor esfuerzo y no debe retrasar el cierre de sesión.
 void _registrar(String metodo, Object error) {
   try {
-    DBLogProvider.db.nuevoLog(
-        creaLogError('cerrarSesionJornada', metodo, error.toString()));
+    DBLogProvider.db
+        .nuevoLog(creaLogError('cerrarSesionJornada', metodo, error.toString()))
+        .catchError((_) => 0);
   } catch (_) {}
 }
 
