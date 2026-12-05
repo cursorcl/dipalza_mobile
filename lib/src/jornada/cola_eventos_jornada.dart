@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../log/db_log_provider.dart';
 import '../services/api_client.dart';
 import 'almacen_jornada.dart';
 
@@ -45,7 +46,8 @@ class EventoJornada {
 
 /// Cola persistente (tabla `eventos` de jornada.db) de eventos pendientes de
 /// enviar al server. Un 2xx elimina el lote; cualquier otro resultado
-/// incrementa `intentos` y corta el ciclo.
+/// incrementa `intentos` y corta el ciclo. Una fila corrupta (tipo o fecha
+/// ilegibles) se borra y se registra, sin frenar a las demás.
 class ColaEventosJornada {
   static const int tamanoLote = 50;
   static const int tope = 1000;
@@ -56,17 +58,26 @@ class ColaEventosJornada {
     enviarLote: (lote) async {
       await ApiClient().dio.post('/api/jornada/eventos', data: lote);
     },
+    registrarError: (metodo, error) {
+      DBLogProvider.db
+          .nuevoLog(
+              creaLogError('ColaEventosJornada', metodo, error.toString()))
+          .catchError((Object _) => 0);
+    },
   );
 
   final Future<Database> Function() _abrir;
   final Future<void> Function(List<Map<String, dynamic>>) _enviarLote;
+  final void Function(String metodo, Object error)? _registrarError;
   Future<bool>? _enCurso;
 
   ColaEventosJornada({
     required Future<Database> Function() abrir,
     required Future<void> Function(List<Map<String, dynamic>>) enviarLote,
+    void Function(String metodo, Object error)? registrarError,
   })  : _abrir = abrir,
-        _enviarLote = enviarLote;
+        _enviarLote = enviarLote,
+        _registrarError = registrarError;
 
   Future<void> encolar(EventoJornada e) async {
     final db = await _abrir();
@@ -101,17 +112,24 @@ class ColaEventosJornada {
         final filas =
             await db.query('eventos', orderBy: 'id ASC', limit: tamanoLote);
         if (filas.isEmpty) return true;
-        final ids = filas.map((f) => f['id']! as int).toList();
-        final lote = filas
-            .map((f) => EventoJornada(
-                  id: f['id'] as int,
-                  tipo: TipoEventoJornada.values.byName(f['tipo']! as String),
-                  fechaHora: DateTime.parse(f['fecha_hora']! as String),
-                  latitud: (f['latitud'] as num?)?.toDouble(),
-                  longitud: (f['longitud'] as num?)?.toDouble(),
-                  intentos: f['intentos']! as int,
-                ).toApi())
-            .toList();
+        final ids = <int>[];
+        final corruptas = <int>[];
+        final lote = <Map<String, dynamic>>[];
+        for (final f in filas) {
+          final id = f['id']! as int;
+          try {
+            lote.add(_desdeFila(f).toApi());
+            ids.add(id);
+          } catch (e) {
+            corruptas.add(id);
+            _reportar('enviarPendientes', 'fila $id descartada: $e');
+          }
+        }
+        if (corruptas.isNotEmpty) {
+          await db.rawDelete(
+              'DELETE FROM eventos WHERE id IN (${corruptas.join(',')})');
+        }
+        if (lote.isEmpty) continue;
         try {
           await _enviarLote(lote);
         } catch (_) {
@@ -125,5 +143,20 @@ class ColaEventosJornada {
     } catch (_) {
       return false;
     }
+  }
+
+  static EventoJornada _desdeFila(Map<String, Object?> f) => EventoJornada(
+        id: f['id']! as int,
+        tipo: TipoEventoJornada.values.byName(f['tipo']! as String),
+        fechaHora: DateTime.parse(f['fecha_hora']! as String),
+        latitud: (f['latitud'] as num?)?.toDouble(),
+        longitud: (f['longitud'] as num?)?.toDouble(),
+        intentos: f['intentos']! as int,
+      );
+
+  void _reportar(String metodo, Object error) {
+    try {
+      _registrarError?.call(metodo, error);
+    } catch (_) {}
   }
 }

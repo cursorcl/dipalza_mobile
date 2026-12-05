@@ -95,6 +95,37 @@ void main() {
     expect(filas.every((f) => f['intentos'] == 1), isTrue);
   });
 
+  test('filaCorrupta_seDescartaConLogYSigueConLasDemas', () async {
+    final errores = <String>[];
+    final c = ColaEventosJornada(
+      abrir: () => almacen.database,
+      enviarLote: (l) async => lotes.add(l),
+      registrarError: (m, e) => errores.add('$m: $e'),
+    );
+    await c.encolar(_evento(0, tipo: TipoEventoJornada.INICIO));
+    final db = await almacen.database;
+    await db.insert('eventos',
+        {'tipo': 'DESCONOCIDO', 'fecha_hora': '2026-12-04T09:01:00', 'intentos': 0});
+    await db.insert('eventos',
+        {'tipo': 'TERMINO', 'fecha_hora': 'no-es-fecha', 'intentos': 0});
+    await c.encolar(_evento(3, tipo: TipoEventoJornada.TERMINO));
+
+    expect(await c.enviarPendientes(), isTrue);
+    expect(await c.pendientes(), 0);
+    expect(lotes.single.map((e) => e['tipo']), ['INICIO', 'TERMINO']);
+    expect(errores, hasLength(2));
+  });
+
+  test('loteSoloConFilasCorruptas_lasBorraYVacia', () async {
+    final c = cola((l) async => lotes.add(l));
+    final db = await almacen.database;
+    await db.insert('eventos',
+        {'tipo': 'DESCONOCIDO', 'fecha_hora': '2026-12-04T09:01:00', 'intentos': 0});
+    expect(await c.enviarPendientes(), isTrue);
+    expect(await c.pendientes(), 0);
+    expect(lotes, isEmpty);
+  });
+
   test('lotesDe50_enOrden', () async {
     final c = cola((l) async => lotes.add(l));
     for (var i = 0; i < 120; i++) {
