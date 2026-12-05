@@ -4,10 +4,16 @@ import 'package:dipalza_movil/src/model/respuesta_model.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 
 class VenderdorProvider {
-  final _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 15),
-  ));
+  /// Dio propio, sin los interceptores de [ApiClient]: el login no lleva
+  /// token ni debe disparar la renovación de sesión ante un 401/403.
+  final Dio _dio;
+
+  VenderdorProvider({Dio? dio})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ));
 
   Future<RespuestaModel> loginUsuario(String usuario, String password) async {
     final prefs = PreferenciasUsuario();

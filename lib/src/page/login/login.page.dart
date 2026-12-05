@@ -1,9 +1,11 @@
 // ignore_for_file: unused_import
 
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
+import 'package:dipalza_movil/src/jornada/control_jornada.dart';
 import 'package:dipalza_movil/src/model/login_response_model.dart';
 import 'package:dipalza_movil/src/model/respuesta_model.dart';
 import 'package:dipalza_movil/src/model/rutas_model.dart';
@@ -355,6 +357,9 @@ class _LoginPageState extends State<LoginPage> {
       prefs.refreshToken = response.refreshToken;
       prefs.tipo = response.tipo;
       await notificarCredencialesActualizadas();
+      // Sin await: la descarga puede tardar hasta el timeout de red y no debe
+      // retrasar la navegación (renovarAgenda no lanza).
+      unawaited(ControlJornada.instancia.renovarAgenda());
 
       // Se guarda como String en formato ISO 8601 (estándar y robusto)
       if (_fechaFacturacion != null) {

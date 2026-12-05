@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dipalza_movil/src/bloc/cambiar_clave_bloc.dart';
 import 'package:dipalza_movil/src/bloc/login_bloc.dart';
 import 'package:dipalza_movil/src/log/crash_reporting.dart';
+import 'package:dipalza_movil/src/jornada/control_jornada.dart';
+import 'package:dipalza_movil/src/jornada/pantalla_bloqueo.dart';
 import 'package:dipalza_movil/src/log/db_log_provider.dart';
 import 'package:dipalza_movil/src/page/config/server_setup.page.dart';
 import 'package:dipalza_movil/src/page/login/auth_gate.dart';
@@ -325,6 +327,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late StreamSubscription _sessionSub;
   StreamSubscription? _sessionExpiradaBackgroundSub;
+  final _rutaObserver = RutaActualObserver();
 
   @override
   void initState() {
@@ -350,6 +353,7 @@ class _MyAppState extends State<MyApp> {
       if (!mounted) return;
       SincronizadorVentas.instancia.iniciar(context.read<ConnectivityService>());
       PrecargaDatosVenta.instancia.iniciar(context.read<ConnectivityService>());
+      ControlJornada.instancia.iniciar();
     });
   }
 
@@ -378,6 +382,13 @@ class _MyAppState extends State<MyApp> {
       title: 'Diplaza App.',
       navigatorKey: AppNavigator.navigatorKey,
       onGenerateRoute: AppRouter.generateRoute,
+      navigatorObservers: [_rutaObserver],
+      builder: (context, navegador) => CapaJornada(
+        control: ControlJornada.instancia,
+        ruta: _rutaObserver.ruta,
+        nombreVendedor: () => PreferenciasUsuario().name,
+        child: navegador ?? const SizedBox.shrink(),
+      ),
       home: PreferenciasUsuario().servidorHost.isEmpty
           ? const ServerSetupPage()
           : const AuthGate(),
