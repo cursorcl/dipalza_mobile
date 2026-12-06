@@ -47,6 +47,12 @@ post_install do |installer|
       # locationAlways.request() nunca dispara el diálogo real del sistema.
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] << ' PERMISSION_LOCATION=1'
+
+      # Xcode 27 solo acepta iOS 15.0 o superior; varios pods declaran 9–13
+      # y hacen fallar la compilación ("Target Integrity"). Se suben al mínimo de la app.
+      if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 15.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
     end
   end
 end
