@@ -31,10 +31,11 @@ class AppRouter {
 
     // --- RUTAS DE ENTRADA ---
       case 'home': // Asegúrate de tener esta constante o usar string
-        return MaterialPageRoute(builder: (_) =>  const HomePage());
+        return MaterialPageRoute(settings: settings, builder: (_) =>  const HomePage());
 
       case AppRoutes.login:
         return MaterialPageRoute(
+          settings: settings,
           builder: (_) => LoginPage(
             sinRutasAsignadas: args is Map<String, dynamic>
                 ? (args['sinRutasAsignadas'] as bool? ?? false)
@@ -44,12 +45,13 @@ class AppRouter {
 
     // --- RUTAS PRINCIPALES (Si se navegaran directamente) ---
       case AppRoutes.listadoVentas:
-        return MaterialPageRoute(builder: (_) => const ListadeDeVentasPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const ListadeDeVentasPage());
 
     // --- PANTALLAS SECUNDARIAS ---
       case AppRoutes.rutas:
         if (args is Map<String, dynamic>) {
           return MaterialPageRoute(
+            settings: settings,
             builder: (_) => RutasPage(
               multiSelect: args['multiSelect'] as bool? ?? false,
               seleccionInicial:
@@ -58,85 +60,90 @@ class AppRouter {
             ),
           );
         }
-        return MaterialPageRoute(builder: (_) => const RutasPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const RutasPage());
 
       case AppRoutes.productosSeleccion:
-        return MaterialPageRoute<ProductosModel?>(builder: (_) => const ProductosPage(isForSelection: true));
+        return MaterialPageRoute<ProductosModel?>(settings: settings, builder: (_) => const ProductosPage(isForSelection: true));
 
       case AppRoutes.clientesSeleccion:
-        return MaterialPageRoute<ClientesModel?>(builder: (_) => const ClientesPage(isForSelection: true));
+        return MaterialPageRoute<ClientesModel?>(settings: settings, builder: (_) => const ClientesPage(isForSelection: true));
 
     // --- RUTAS CON ARGUMENTOS (Lógica movida desde tu Home) ---
 
       case AppRoutes.nuevaVenta:
-        return MaterialPageRoute(builder: (_) => const VentaEncabezadoEdicionPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const VentaEncabezadoEdicionPage());
 
       case AppRoutes.modificarVenta:
         if (args is Map<String, dynamic>) {
           final venta = args['ventaEnEdicion'] as VentaModel?;
           return MaterialPageRoute(
+              settings: settings,
               builder: (_) => VentaEncabezadoEdicionPage(ventaEnEdicion: venta)
           );
         }
-        return _errorRoute("Faltan argumentos en Modificar Venta");
+        return _errorRoute(settings, "Faltan argumentos en Modificar Venta");
 
       case AppRoutes.ventaDetalle:
         if (args is Map<String, dynamic>) {
           return MaterialPageRoute(
+            settings: settings,
             builder: (_) => ListadoDetalleDeUnaVentaPage(
               ventaModel: args['ventaModel'],
               esEdicion: args['esEdicion'],
             ),
           );
         }
-        return _errorRoute("Faltan argumentos en Venta Detalle");
+        return _errorRoute(settings, "Faltan argumentos en Venta Detalle");
 
       case AppRoutes.ventaItemEdicion:
         if (args is Map<String, dynamic>) {
           return MaterialPageRoute(
+            settings: settings,
             builder: (_) => VentaEdicionItemDetalle(
               actualVenta: args['actualVenta'],
               actualVentaDetalle: args['actualVentaDetalle'],
             ),
           );
         }
-        return _errorRoute("Faltan argumentos en Item Edición");
+        return _errorRoute(settings, "Faltan argumentos en Item Edición");
 
       case AppRoutes.listadoUltimaVenta:
         if (args is Map<String, dynamic>) {
           return MaterialPageRoute(
+              settings: settings,
               builder: (_) => ListadoDetalleDeUltimaVentaPage(ventaModel: args['ventaModel'])
           );
         }
-        return _errorRoute("Faltan argumentos en Última Venta");
+        return _errorRoute(settings, "Faltan argumentos en Última Venta");
         
       case AppRoutes.config:
-        return MaterialPageRoute(builder: (_) => const ConfiguracionPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const ConfiguracionPage());
 
       case AppRoutes.cambiarClave:
-        return MaterialPageRoute(builder: (_) => const CambiarClavePage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const CambiarClavePage());
 
       case AppRoutes.olvideClave:
-        return MaterialPageRoute(builder: (_) => const OlvideClavePage());
+        return MaterialPageRoute(settings: settings, builder: (_) => const OlvideClavePage());
 
       case AppRoutes.cambiarClaveObligatorio:
         if (args is Map<String, dynamic> && args['claveActual'] is String) {
           return MaterialPageRoute(
+              settings: settings,
               builder: (_) => CambiarClaveObligatorioPage(claveActual: args['claveActual']));
         }
-        return _errorRoute("Faltan argumentos en Cambiar Clave Obligatorio");
+        return _errorRoute(settings, "Faltan argumentos en Cambiar Clave Obligatorio");
 
       case AppRoutes.consoleLog:
-        return MaterialPageRoute(builder: (_) => ConsoleLogPage());
+        return MaterialPageRoute(settings: settings, builder: (_) => ConsoleLogPage());
 
     // DEFAULT
       default:
-        return _errorRoute("Ruta no definida: ${settings.name}");
+        return _errorRoute(settings, "Ruta no definida: ${settings.name}");
     }
   }
 
-  static Route<dynamic> _errorRoute(String message) {
-    return MaterialPageRoute(builder: (_) => Scaffold(
+  static Route<dynamic> _errorRoute(RouteSettings settings, String message) {
+    return MaterialPageRoute(settings: settings, builder: (_) => Scaffold(
       appBar: AppBar(title: const Text("Error de Navegación")),
       body: Center(child: Text(message)),
     ));

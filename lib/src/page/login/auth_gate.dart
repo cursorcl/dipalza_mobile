@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:jwt_decoder/jwt_decoder.dart'; // Asegúrate de tener esta dependencia
 
+import '../../jornada/cierre_sesion_jornada.dart';
+import '../../jornada/control_jornada.dart';
 import '../../provider/vendedor_ruta_provider.dart';
 import '../../services/api_client.dart';
 import '../../share/app.navigator.dart';
@@ -107,12 +110,16 @@ class _AuthGateState extends State<AuthGate> {
     if (!mounted) return; // Seguridad por si el usuario cerró la app
 
     if (isSessionValid && tieneRutasAsignadas) {
+      // Sin await: no debe retrasar la entrada a Home (renovarAgenda no lanza
+      // y, sin señal, se conserva la agenda guardada).
+      unawaited(ControlJornada.instancia.renovarAgenda());
       // Usamos pushReplacementNamed para que no pueda volver atrás al Splash
       AppNavigator.pushReplacementNamed(AppRoutes.home);
     } else if (isSessionValid && !tieneRutasAsignadas) {
       // Sesión válida pero sin rutas: anulamos el refresh token recuperado
       // y obligamos a reconectar para pasar por la selección de rutas.
       await prefs.borrarCredenciales();
+      await cerrarSesionJornada();
       if (!mounted) return;
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.login,
@@ -120,6 +127,7 @@ class _AuthGateState extends State<AuthGate> {
       );
     } else {
       await prefs.borrarCredenciales();
+      await cerrarSesionJornada();
       Navigator.of(context).pushReplacementNamed(AppRoutes.login);
     }
   }

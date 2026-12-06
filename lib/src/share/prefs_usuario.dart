@@ -23,6 +23,9 @@ class PreferenciasUsuario {
   // --- INICIALIZACIÓN ---
   Future<void> initPrefs() async {
     _prefs = await SharedPreferences.getInstance();
+    // SharedPreferences cachea por isolate: el servicio en segundo plano debe
+    // ver lo que guardó la UI (p. ej. el vendedor tras un login nuevo).
+    await _prefs.reload();
 
     // Leemos del almacenamiento seguro y cargamos en RAM al inicio
     _tokenInMemory = await _storage.read(key: 'token') ?? '';

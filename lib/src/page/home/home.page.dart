@@ -3,6 +3,7 @@ import 'package:dipalza_movil/src/ventas_locales/precarga_datos_venta.dart';
 
 import 'dart:async';
 
+import 'package:dipalza_movil/src/jornada/control_jornada.dart';
 import 'package:dipalza_movil/src/page/login/login.page.dart';
 import 'package:dipalza_movil/src/page/ventas/listado.ultima.venta.page.dart';
 import 'package:dipalza_movil/src/services/location_permission_service.dart';
@@ -80,6 +81,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // está en segundo plano; se re-evalúa cada vez que vuelve a primer plano.
     if (state == AppLifecycleState.resumed) {
       _verificarPermisoUbicacion();
+      unawaited(ControlJornada.instancia.renovarAgenda());
+    } else if (state == AppLifecycleState.paused) {
+      unawaited(ControlJornada.instancia.alPasarASegundoPlano());
     }
   }
 

@@ -1,3 +1,10 @@
+# [2.22.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.2...v2.22.0) (2026-12-05)
+
+
+### Features
+
+* bloqueo de la app fuera del horario de trabajo y registro de jornada ([#86](https://github.com/cursorcl/dipalza_mobile/issues/86)) ([5f1256e](https://github.com/cursorcl/dipalza_mobile/commit/5f1256e4369f8f3b685fc4f005b4ee4ee10d341d))
+
 ## [2.21.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.1...v2.21.2) (2026-12-02)
 
 
