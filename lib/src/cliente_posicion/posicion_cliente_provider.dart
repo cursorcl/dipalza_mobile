@@ -11,10 +11,12 @@ class PosicionClienteProvider {
 
   PosicionClienteProvider({Dio? dio}) : _dio = dio ?? ApiClient().dio;
 
+  /// rut y código van tal cual, como en el resto de la app: el server busca
+  /// al cliente con el valor exacto. Un código en blanco va vacío.
   Future<void> enviar(PendientePosicionCliente p, {required int envioEpochMs}) async {
     await _dio.put<dynamic>(
-      '/api/clientes/${Uri.encodeComponent(p.rut.trim())}/posicion',
-      queryParameters: {'codigo': p.codigo.trim()},
+      '/api/clientes/${Uri.encodeComponent(p.rut)}/posicion',
+      queryParameters: {'codigo': p.codigo.trim().isEmpty ? '' : p.codigo},
       data: {
         'latitud': p.latitud,
         'longitud': p.longitud,

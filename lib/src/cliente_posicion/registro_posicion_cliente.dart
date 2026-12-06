@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'almacen_posicion_cliente.dart';
 import 'cola_posiciones_cliente.dart';
 
-enum ResultadoRegistro { enviado, encolado, precisionInsuficiente, sinGps, sinRespuestaGps }
+enum ResultadoRegistro { enviado, encolado, precisionInsuficiente, sinGps, sinRespuestaGps, rechazado }
 
 /// Resultado de un intento de registro; [precision] es la que midió el GPS.
 class IntentoRegistro {
@@ -79,6 +79,9 @@ class RegistroPosicionCliente {
       registradaEn: ahora,
     ));
     await _cola.enviarPendientes();
+    if (_cola.tomarRechazo(rut, codigo)) {
+      return IntentoRegistro(ResultadoRegistro.rechazado, posicion.accuracy);
+    }
     final clave = clienteKey(rut, codigo);
     final sigue = (await _almacen.pendientes()).any((p) => clienteKey(p.rut, p.codigo) == clave);
     return IntentoRegistro(

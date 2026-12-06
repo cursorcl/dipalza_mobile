@@ -44,7 +44,11 @@ void main() {
         rutaArchivo: '${dir.path}/cliente_posicion.db', fabrica: databaseFactoryFfi);
     provider = MockProvider();
     cola = ColaPosicionesCliente(
-        almacen: almacen, provider: provider, registrarLog: (_) async {}, vendedor: () => 'V1');
+        almacen: almacen,
+        provider: provider,
+        registrarLog: (_) async {},
+        vendedor: () => 'V1',
+        haySesion: () => true);
   });
 
   tearDown(() async {
@@ -118,5 +122,29 @@ void main() {
     final r = await registro(pos: () => throw const PermissionDeniedException('no'))
         .registrar('1-9', 'C1');
     expect(r.resultado, ResultadoRegistro.sinGps);
+  });
+
+  test('registro_rechazado_404_muestraMensajeYQuitaMarca', () async {
+    when(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs')))
+        .thenThrow(DioException(
+      requestOptions: RequestOptions(path: ''),
+      response: Response(requestOptions: RequestOptions(path: ''), statusCode: 404),
+      type: DioExceptionType.badResponse,
+    ));
+    final r = await registro().registrar('1-9', 'C1');
+    expect(r.resultado, ResultadoRegistro.rechazado);
+    expect(await almacen.pendientes(), isEmpty);
+    expect(await almacen.registradas(), isEmpty); // el ícono no queda lleno
+  });
+
+  test('registro_rutConEspacios_envíaSinRecortarYClaveRecortada', () async {
+    final enviados = <PendientePosicionCliente>[];
+    when(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs')))
+        .thenAnswer((i) async => enviados.add(i.positionalArguments[0] as PendientePosicionCliente));
+    final r = await registro().registrar('1-9 ', 'C1  ');
+    expect(r.resultado, ResultadoRegistro.enviado);
+    expect(enviados.single.rut, '1-9 ');
+    expect(enviados.single.codigo, 'C1  ');
+    expect((await almacen.registradas()).keys, ['1-9|C1']);
   });
 }

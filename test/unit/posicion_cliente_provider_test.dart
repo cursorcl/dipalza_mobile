@@ -90,4 +90,26 @@ void main() {
     verify(() => dio.get<dynamic>('/api/clientes/posiciones',
         queryParameters: {'codigoVendedor': '010'})).called(1);
   });
+
+  test('provider_enviar_noRecortaRutNiCodigo', () async {
+    when(() => dio.put<dynamic>(any(),
+        data: any(named: 'data'),
+        queryParameters: any(named: 'queryParameters'))).thenAnswer((_) async => ok({}));
+
+    await provider.enviar(
+        PendientePosicionCliente(
+          rut: '77252432-3 ',
+          codigo: 'C1  ',
+          latitud: -32.88,
+          longitud: -71.25,
+          registradaEn: DateTime.fromMillisecondsSinceEpoch(1000),
+        ),
+        envioEpochMs: 5000);
+
+    final v = verify(() => dio.put<dynamic>(captureAny(),
+        data: any(named: 'data'),
+        queryParameters: captureAny(named: 'queryParameters')));
+    expect(v.captured[0], '/api/clientes/${Uri.encodeComponent('77252432-3 ')}/posicion');
+    expect(v.captured[1], {'codigo': 'C1  '});
+  });
 }

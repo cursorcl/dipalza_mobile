@@ -58,6 +58,17 @@ class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
     }
   }
 
+  /// "Reintentar" del snackbar pasa por el mismo candado que el ícono.
+  Future<void> _reintentar(ScaffoldMessengerState mensajes) async {
+    if (_ocupado) return;
+    _fijarOcupado(true);
+    try {
+      await _registrar(mensajes);
+    } finally {
+      _fijarOcupado(false);
+    }
+  }
+
   void _fijarOcupado(bool valor) {
     if (!mounted) return;
     setState(() => _ocupado = valor);
@@ -84,7 +95,9 @@ class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(
         content: Text('Obteniendo ubicación…'),
-        duration: Duration(seconds: 30),
+        // Más que el peor caso (20 s de GPS + PUT + refresh); se oculta
+        // explícitamente al terminar.
+        duration: Duration(minutes: 2),
       ));
     final IntentoRegistro intento;
     try {
@@ -98,7 +111,10 @@ class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
     }
     mensajes.hideCurrentSnackBar();
     final r = intento.resultado;
-    if (r == ResultadoRegistro.enviado || r == ResultadoRegistro.encolado) {
+    // Rechazado también: la marca local se quitó y la pantalla debe releerla.
+    if (r == ResultadoRegistro.enviado ||
+        r == ResultadoRegistro.encolado ||
+        r == ResultadoRegistro.rechazado) {
       widget.alRegistrar();
     }
     final precision = intento.precision;
@@ -106,7 +122,7 @@ class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
     mensajes.showSnackBar(SnackBar(
       content: Text(_mensaje(r, precision)),
       action: reintentar
-          ? SnackBarAction(label: 'Reintentar', onPressed: () => _registrar(mensajes))
+          ? SnackBarAction(label: 'Reintentar', onPressed: () => _reintentar(mensajes))
           : null,
     ));
   }
@@ -133,6 +149,8 @@ class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
         return 'Activa la ubicación del teléfono para registrar al cliente.';
       case ResultadoRegistro.sinRespuestaGps:
         return 'No se pudo obtener la ubicación. Inténtalo de nuevo.';
+      case ResultadoRegistro.rechazado:
+        return 'El servidor no aceptó la ubicación de este cliente.';
     }
   }
 }

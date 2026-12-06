@@ -122,7 +122,6 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Activa la ubicación del teléfono para registrar al cliente.'), findsOneWidget);
     expect(avisos, 0);
-
   });
 
   testWidgets('boton_textosExactos_sinRespuestaGps', (t) async {
@@ -168,5 +167,48 @@ void main() {
     await t.pumpAndSettle();
     verify(() => registro.registrar('11111111-1', '001')).called(2);
     expect(avisos, 1);
+  });
+
+  testWidgets('boton_rechazado_muestraMensajeYRecargaMarca', (t) async {
+    devuelve(ResultadoRegistro.rechazado, 10);
+    await montar(t);
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pumpAndSettle();
+    expect(find.text('El servidor no aceptó la ubicación de este cliente.'), findsOneWidget);
+    expect(find.text('Ubicación registrada'), findsNothing);
+    expect(avisos, 1); // la pantalla relee la marca, que se quitó
+  });
+
+  testWidgets('boton_reintentarMientrasRegistra_noDuplica', (t) async {
+    devuelve(ResultadoRegistro.precisionInsuficiente, 80);
+    await montar(t);
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pumpAndSettle();
+    final c = Completer<IntentoRegistro>();
+    when(() => registro.registrar(any(), any())).thenAnswer((_) => c.future);
+    await t.tap(find.text('Reintentar'));
+    await t.pump();
+    // Mientras el reintento sigue en curso, el ícono no lanza otro registro.
+    await t.tap(find.byTooltip('Registrar ubicación'), warnIfMissed: false);
+    await t.pump();
+    verify(() => registro.registrar('11111111-1', '001')).called(2);
+    c.complete(const IntentoRegistro(ResultadoRegistro.enviado, 10));
+    await t.pumpAndSettle();
+    expect(avisos, 1);
+  });
+
+  testWidgets('boton_obteniendo_duraMásQueElPeorCaso', (t) async {
+    final c = Completer<IntentoRegistro>();
+    when(() => registro.registrar(any(), any())).thenAnswer((_) => c.future);
+    await montar(t);
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1)); // termina la animación de entrada
+    await t.pump(const Duration(seconds: 45)); // 20 s de GPS + PUT + refresh
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Obteniendo ubicación…'), findsOneWidget);
+    c.complete(const IntentoRegistro(ResultadoRegistro.enviado, 10));
+    await t.pumpAndSettle();
+    expect(find.text('Obteniendo ubicación…'), findsNothing);
   });
 }

@@ -99,4 +99,30 @@ void main() {
     expect(await malo.registradas(), isEmpty);
     await malo.cerrar();
   });
+
+  test('descartarPendiente_quitaPendienteYMarca', () async {
+    await almacen.registrarUbicacion(pendiente('1-9', 'A'));
+    final p = (await almacen.pendientes()).single;
+    await almacen.descartarPendiente(p);
+    expect(await almacen.pendientes(), isEmpty);
+    expect(await almacen.registradas(), isEmpty);
+  });
+
+  test('descartarPendiente_conPendienteMásNuevo_conservaMarca', () async {
+    await almacen.registrarUbicacion(pendiente('1-9', 'A', lat: -1));
+    final viejo = (await almacen.pendientes()).single;
+    await almacen.registrarUbicacion(pendiente('1-9', 'A', lat: -2)); // se registró de nuevo
+    await almacen.descartarPendiente(viejo);
+    expect((await almacen.pendientes()).single.latitud, -2);
+    expect((await almacen.registradas()).keys, ['1-9|A']);
+  });
+
+  test('encolar_guardaRutYCodigoTalCual_claveRecortada', () async {
+    await almacen.encolar(pendiente(' 1-9 ', 'A '));
+    final p = (await almacen.pendientes()).single;
+    expect(p.rut, ' 1-9 ');
+    expect(p.codigo, 'A ');
+    await almacen.encolar(pendiente('1-9', 'A')); // misma clave: reemplaza
+    expect(await almacen.pendientes(), hasLength(1));
+  });
 }

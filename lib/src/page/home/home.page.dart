@@ -3,6 +3,7 @@ import 'package:dipalza_movil/src/ventas_locales/precarga_datos_venta.dart';
 
 import 'dart:async';
 
+import 'package:dipalza_movil/src/cliente_posicion/cola_posiciones_cliente.dart';
 import 'package:dipalza_movil/src/jornada/control_jornada.dart';
 import 'package:dipalza_movil/src/page/login/login.page.dart';
 import 'package:dipalza_movil/src/page/ventas/listado.ultima.venta.page.dart';
@@ -53,6 +54,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     // Deja clientes, productos y condiciones en el teléfono para vender sin señal.
     unawaited(PrecargaDatosVenta.instancia.precargar());
+    // Primer envío de ubicaciones de clientes: aquí AuthGate ya renovó el token.
+    unawaited(ColaPosicionesCliente.instancia.dispararInicial());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await solicitarPermisoUbicacionSiempre(context);

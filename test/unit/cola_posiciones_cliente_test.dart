@@ -58,6 +58,7 @@ void main() {
       ahoraEpochMs: () => 9000,
       registrarLog: (l) async => logs.add(l),
       vendedor: () => 'V1',
+      haySesion: () => true,
     );
   });
 
@@ -110,7 +111,8 @@ void main() {
     });
     final conexion = ConnectivityService()..fijarEstado(ServerStatus.offline);
     await almacen.encolar(pend('1-9', 'C1'));
-    cola.iniciar(conexion); // intento al abrir la app, sin red
+    cola.iniciar(conexion);
+    await cola.dispararInicial(); // intento al entrar a Home, sin red
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(llamadas, 1);
     expect(await almacen.pendientes(), hasLength(1));
@@ -167,7 +169,11 @@ void main() {
 
   test('refrescar_vendedorVacío_noConsultaNiBorra', () async {
     final sinVendedor = ColaPosicionesCliente(
-        almacen: almacen, provider: provider, registrarLog: (_) async {}, vendedor: () => '');
+        almacen: almacen,
+        provider: provider,
+        registrarLog: (_) async {},
+        vendedor: () => '',
+        haySesion: () => true);
     await almacen.marcarRegistrada('1-9', 'C1', DateTime(2026, 1, 1));
     await sinVendedor.refrescarRegistradas();
     verifyNever(() => provider.registradasDelVendedor(any()));
@@ -186,5 +192,49 @@ void main() {
     gate.complete({}); // el GET vuelve sin el cliente
     await refresco;
     expect((await almacen.registradas()).keys, ['1-9|C1']);
+  });
+
+  test('cola_sinSesion_noEnvíaNiConsulta', () async {
+    envioOk();
+    when(() => provider.registradasDelVendedor(any())).thenAnswer((_) async => {});
+    final sinSesion = ColaPosicionesCliente(
+      almacen: almacen,
+      provider: provider,
+      registrarLog: (_) async {},
+      vendedor: () => 'V1', // borrarCredenciales() no borra el vendedor
+      haySesion: () => false,
+    );
+    await almacen.encolar(pend('1-9', 'C1'));
+    final conexion = ConnectivityService()..fijarEstado(ServerStatus.offline);
+    sinSesion.iniciar(conexion);
+    conexion.fijarEstado(ServerStatus.online);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await sinSesion.dispararInicial();
+    await sinSesion.enviarPendientes();
+    await sinSesion.refrescarRegistradas();
+    verifyNever(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs')));
+    verifyNever(() => provider.registradasDelVendedor(any()));
+    expect(await almacen.pendientes(), hasLength(1));
+    sinSesion.detener();
+  });
+
+  test('iniciar_conConnecting_noDisparaHastaHome', () async {
+    envioOk();
+    when(() => provider.registradasDelVendedor(any())).thenAnswer((_) async => {});
+    await almacen.encolar(pend('1-9', 'C1'));
+    final conexion = ConnectivityService()..fijarEstado(ServerStatus.connecting);
+    cola.iniciar(conexion);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // connecting -> online llega ms después de arrancar, antes de que AuthGate termine.
+    conexion.fijarEstado(ServerStatus.online);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    verifyNever(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs')));
+    verifyNever(() => provider.registradasDelVendedor(any()));
+
+    await cola.dispararInicial(); // lo llama Home
+    verify(() => provider.enviar(any(), envioEpochMs: any(named: 'envioEpochMs'))).called(1);
+    verify(() => provider.registradasDelVendedor('V1')).called(1);
+    expect(await almacen.pendientes(), isEmpty);
+    cola.detener();
   });
 }

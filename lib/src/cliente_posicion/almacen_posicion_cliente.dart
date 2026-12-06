@@ -44,6 +44,10 @@ abstract class AlmacenPosicionCliente {
   Future<void> registrarUbicacion(PendientePosicionCliente p);
   Future<List<PendientePosicionCliente>> pendientes();
   Future<void> borrarPendiente(int id);
+
+  /// Borra un pendiente rechazado por el server y su marca local, salvo que
+  /// el cliente ya tenga otro pendiente más nuevo (se registró de nuevo).
+  Future<void> descartarPendiente(PendientePosicionCliente p);
 }
 
 class AlmacenPosicionClienteSqlite implements AlmacenPosicionCliente {
@@ -165,8 +169,10 @@ class AlmacenPosicionClienteSqlite implements AlmacenPosicionCliente {
     await tx.delete(_pendientes, where: 'clave = ?', whereArgs: [clave]);
     await tx.insert(_pendientes, {
       'clave': clave,
-      'rut': p.rut.trim(),
-      'codigo': p.codigo.trim(),
+      // Tal cual: el server busca al cliente con el valor exacto. Solo la
+      // clave local va recortada.
+      'rut': p.rut,
+      'codigo': p.codigo,
       'latitud': p.latitud,
       'longitud': p.longitud,
       'precision_m': p.precisionM,
@@ -195,6 +201,18 @@ class AlmacenPosicionClienteSqlite implements AlmacenPosicionCliente {
   @override
   Future<void> borrarPendiente(int id) async {
     await (await _base).delete(_pendientes, where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> descartarPendiente(PendientePosicionCliente p) async {
+    final db = await _base;
+    await db.transaction((tx) async {
+      await tx.delete(_pendientes, where: 'id = ?', whereArgs: [p.id]);
+      final clave = clienteKey(p.rut, p.codigo);
+      await tx.delete(_registradas,
+          where: 'clave = ? AND clave NOT IN (SELECT clave FROM $_pendientes)',
+          whereArgs: [clave]);
+    });
   }
 
   /// Solo para tests: libera el archivo.
