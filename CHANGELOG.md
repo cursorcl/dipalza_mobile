@@ -1,3 +1,10 @@
+# [2.23.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.22.0...v2.23.0) (2026-12-06)
+
+
+### Features
+
+* registrar la ubicación del cliente desde la lista y la venta ([#87](https://github.com/cursorcl/dipalza_mobile/issues/87)) ([2e263f9](https://github.com/cursorcl/dipalza_mobile/commit/2e263f94096d9fc9cc934cc30eff9c2947d881b0))
+
 # [2.22.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.21.2...v2.22.0) (2026-12-05)
 
 
