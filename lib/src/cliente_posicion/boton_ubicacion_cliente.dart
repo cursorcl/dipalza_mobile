@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../log/db_log_provider.dart';
+import '../log/log_util.dart';
 import 'registro_posicion_cliente.dart';
 
 /// Botón de la tarjeta del cliente para registrar su ubicación con el GPS del
 /// teléfono. Pinta el ícono según [registradaEn] y avisa con [alRegistrar]
 /// cuando la marca local cambió, para que la pantalla la vuelva a leer.
-class BotonUbicacionCliente extends StatelessWidget {
+class BotonUbicacionCliente extends StatefulWidget {
   final String rut;
   final String codigo;
   final DateTime? registradaEn;
@@ -23,23 +25,42 @@ class BotonUbicacionCliente extends StatelessWidget {
   }) : super(key: key);
 
   @override
+  State<BotonUbicacionCliente> createState() => _BotonUbicacionClienteState();
+}
+
+class _BotonUbicacionClienteState extends State<BotonUbicacionCliente> {
+  // Evita que dos toques seguidos lancen dos lecturas de GPS en paralelo.
+  bool _ocupado = false;
+
+  @override
   Widget build(BuildContext context) {
-    final tiene = registradaEn != null;
+    final tiene = widget.registradaEn != null;
     return IconButton(
       icon: Icon(
         tiene ? Icons.location_on : Icons.add_location_alt_outlined,
         color: tiene ? Theme.of(context).colorScheme.primary : Colors.grey.shade700,
       ),
       tooltip: 'Registrar ubicación',
-      onPressed: () => _alTocar(context),
+      onPressed: _ocupado ? null : () => _alTocar(context),
     );
   }
 
   Future<void> _alTocar(BuildContext context) async {
-    final anterior = registradaEn;
-    if (anterior != null && !await _confirmaReemplazo(context, anterior)) return;
-    if (!context.mounted) return;
-    await _registrar(ScaffoldMessenger.of(context));
+    if (_ocupado) return;
+    _fijarOcupado(true);
+    try {
+      final anterior = widget.registradaEn;
+      if (anterior != null && !await _confirmaReemplazo(context, anterior)) return;
+      if (!context.mounted) return;
+      await _registrar(ScaffoldMessenger.of(context));
+    } finally {
+      _fijarOcupado(false);
+    }
+  }
+
+  void _fijarOcupado(bool valor) {
+    if (!mounted) return;
+    setState(() => _ocupado = valor);
   }
 
   Future<bool> _confirmaReemplazo(BuildContext context, DateTime anterior) async {
@@ -65,10 +86,21 @@ class BotonUbicacionCliente extends StatelessWidget {
         content: Text('Obteniendo ubicación…'),
         duration: Duration(seconds: 30),
       ));
-    final intento = await registro.registrar(rut, codigo);
+    final IntentoRegistro intento;
+    try {
+      intento = await widget.registro.registrar(widget.rut, widget.codigo);
+    } catch (e) {
+      mensajes.hideCurrentSnackBar();
+      _registrarError(e);
+      mensajes.showSnackBar(
+          SnackBar(content: Text(_mensaje(ResultadoRegistro.sinRespuestaGps, null))));
+      return;
+    }
     mensajes.hideCurrentSnackBar();
     final r = intento.resultado;
-    if (r == ResultadoRegistro.enviado || r == ResultadoRegistro.encolado) alRegistrar();
+    if (r == ResultadoRegistro.enviado || r == ResultadoRegistro.encolado) {
+      widget.alRegistrar();
+    }
     final precision = intento.precision;
     final reintentar = r == ResultadoRegistro.precisionInsuficiente;
     mensajes.showSnackBar(SnackBar(
@@ -77,6 +109,15 @@ class BotonUbicacionCliente extends StatelessWidget {
           ? SnackBarAction(label: 'Reintentar', onPressed: () => _registrar(mensajes))
           : null,
     ));
+  }
+
+  /// El log local nunca debe romper el flujo: si falla, se ignora.
+  void _registrarError(Object error) {
+    try {
+      DBLogProvider.db
+          .nuevoLog(creaLogError('BotonUbicacionCliente', '_registrar', error.toString()))
+          .catchError((_) => 0);
+    } catch (_) {}
   }
 
   static String _mensaje(ResultadoRegistro r, double? precision) {

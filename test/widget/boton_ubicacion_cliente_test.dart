@@ -132,4 +132,41 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No se pudo obtener la ubicación. Inténtalo de nuevo.'), findsOneWidget);
   });
+
+  testWidgets('boton_dobleToque_registraUnaVez', (t) async {
+    final c = Completer<IntentoRegistro>();
+    when(() => registro.registrar(any(), any())).thenAnswer((_) => c.future);
+    await montar(t);
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pump();
+    await t.tap(find.byTooltip('Registrar ubicación'), warnIfMissed: false);
+    await t.pump();
+    verify(() => registro.registrar('11111111-1', '001')).called(1);
+    c.complete(const IntentoRegistro(ResultadoRegistro.enviado));
+    await t.pumpAndSettle();
+    expect(avisos, 1);
+    // Liberado el candado, un nuevo toque vuelve a registrar.
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pumpAndSettle();
+    verify(() => registro.registrar('11111111-1', '001')).called(1);
+  });
+
+  testWidgets('boton_registrarLanza_ocultaObteniendoYMuestraError', (t) async {
+    var llamadas = 0;
+    when(() => registro.registrar(any(), any())).thenAnswer((_) async {
+      if (llamadas++ == 0) throw Exception('sqlite');
+      return const IntentoRegistro(ResultadoRegistro.enviado, 10);
+    });
+    await montar(t);
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pumpAndSettle();
+    expect(find.text('Obteniendo ubicación…'), findsNothing);
+    expect(find.text('No se pudo obtener la ubicación. Inténtalo de nuevo.'), findsOneWidget);
+    expect(avisos, 0);
+    // El candado se libera tras el fallo.
+    await t.tap(find.byTooltip('Registrar ubicación'));
+    await t.pumpAndSettle();
+    verify(() => registro.registrar('11111111-1', '001')).called(2);
+    expect(avisos, 1);
+  });
 }
