@@ -1,6 +1,10 @@
 import 'dart:developer' as developer;
 import 'package:dipalza_movil/src/bloc/clientes_bloc.dart';
 import 'package:dipalza_movil/src/bloc/condicion_venta_bloc.dart';
+import 'package:dipalza_movil/src/cliente_posicion/almacen_posicion_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/boton_ubicacion_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/cola_posiciones_cliente.dart';
+import 'package:dipalza_movil/src/cliente_posicion/registro_posicion_cliente.dart';
 import 'package:dipalza_movil/src/model/clientes_model.dart';
 import 'package:dipalza_movil/src/provider/venta_provider.dart';
 import 'package:dipalza_movil/src/utils/mensaje_error.dart';
@@ -23,8 +27,17 @@ import '../../widget/fondo.widget.dart';
 class VentaEncabezadoEdicionPage extends StatefulWidget {
   final VentaModel? ventaEnEdicion;
 
-  const VentaEncabezadoEdicionPage({Key? key, this.ventaEnEdicion})
-      : super(key: key);
+  /// Solo para pruebas: reemplazan el almacén y el registro reales de la
+  /// ubicación del cliente.
+  final AlmacenPosicionCliente? almacenPosicion;
+  final RegistroPosicionCliente? registroPosicion;
+
+  const VentaEncabezadoEdicionPage({
+    Key? key,
+    this.ventaEnEdicion,
+    this.almacenPosicion,
+    this.registroPosicion,
+  }) : super(key: key);
 
   @override
   _VentaEncabezadoEdicionPageState createState() =>
@@ -43,6 +56,13 @@ class _VentaEncabezadoEdicionPageState
   late final EnvioUnico _grabacion = EnvioUnico(alCambiar: (_) {
     if (mounted) setState(() {});
   });
+  late final AlmacenPosicionCliente _almacenPosicion =
+      widget.almacenPosicion ?? AlmacenPosicionClienteSqlite.instancia;
+  late final RegistroPosicionCliente _registroPosicion =
+      widget.registroPosicion ??
+          RegistroPosicionCliente(
+              cola: ColaPosicionesCliente.instancia, almacen: _almacenPosicion);
+  Map<String, DateTime> _ubicaciones = {};
   ClientesModel? _clienteSeleccionado;
   List<CondicionVentaModel> _listaCondicionesVenta = [];
   CondicionVentaModel? _condicionSeleccionada;
@@ -60,6 +80,7 @@ class _VentaEncabezadoEdicionPageState
     super.initState();
     ventaParaEditar = widget.ventaEnEdicion;
     _cargarDatosIniciales();
+    _cargarUbicaciones();
     _fechaFacturacion = pref.fechaFacturacion;
   }
 
@@ -78,6 +99,31 @@ class _VentaEncabezadoEdicionPageState
       _clienteSeleccionado = cliente;
       _clienteController?.text = cliente.razon;
     });
+    _cargarUbicaciones();
+  }
+
+  /// Lee las marcas locales para pintar el ícono de ubicación del cliente.
+  Future<void> _cargarUbicaciones() async {
+    try {
+      final marcas = await _almacenPosicion.registradas();
+      if (!mounted) return;
+      setState(() => _ubicaciones = marcas);
+    } catch (_) {
+      // Sin marcas locales el ícono sale vacío; no se bloquea la venta.
+    }
+  }
+
+  /// Botón de ubicación del cliente elegido; nada si aún no hay cliente.
+  Widget _botonUbicacion() {
+    final cliente = _clienteSeleccionado;
+    if (cliente == null) return const SizedBox.shrink();
+    return BotonUbicacionCliente(
+      rut: cliente.rut,
+      codigo: cliente.codigo,
+      registradaEn: _ubicaciones[clienteKey(cliente.rut, cliente.codigo)],
+      registro: _registroPosicion,
+      alRegistrar: _cargarUbicaciones,
+    );
   }
 
   @override
@@ -180,88 +226,95 @@ class _VentaEncabezadoEdicionPageState
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Autocomplete<ClientesModel>(
-          initialValue: TextEditingValue(text: _clienteSeleccionado?.razon ?? ''),
-          optionsBuilder: (TextEditingValue textEditingValue) {
-            if (textEditingValue.text.isEmpty) {
-              return const Iterable<ClientesModel>.empty();
-            }
-            return _clientesBloc.searchClientes(textEditingValue.text);
-          },
-          displayStringForOption: (ClientesModel option) => option.razon,
-          onSelected: _actualizarClienteSeleccionado,
-          fieldViewBuilder: (
-            BuildContext context,
-            TextEditingController fieldTextEditingController,
-            FocusNode fieldFocusNode,
-            VoidCallback onFieldSubmitted,
-          ) {
-            _clienteController = fieldTextEditingController;
-            return TextField(
-              controller: _clienteController,
-              focusNode: fieldFocusNode,
-              autofocus: true,
-              decoration: InputDecoration(
-                icon: Icon(Icons.person, color: colorRojoBase()),
-                labelText: 'Cliente',
-                hintText: 'Busca por nombre, código o RUT',
-                border: InputBorder.none,
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.search),
-                  tooltip: 'Ver lista completa de clientes',
-                  onPressed: () => _navegarASeleccionCliente(context),
-                ),
-              ),
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: _clienteSeleccionado == null
-                    ? FontWeight.normal
-                    : FontWeight.bold,
-              ),
-              onChanged: (value) {
-                // Si el texto deja de coincidir con el cliente ya elegido
-                // (lo está editando de nuevo), se limpia la selección para
-                // no guardar un cliente que ya no corresponde al texto.
-                if (_clienteSeleccionado != null &&
-                    value != _clienteSeleccionado!.razon) {
-                  setState(() => _clienteSeleccionado = null);
-                }
-              },
-            );
-          },
-          optionsViewBuilder: (
-            BuildContext context,
-            AutocompleteOnSelected<ClientesModel> onSelected,
-            Iterable<ClientesModel> options,
-          ) {
-            return Align(
-              alignment: Alignment.topLeft,
-              child: Material(
-                elevation: 4.0,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  child: ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: options.length,
-                    itemBuilder: (BuildContext context, int index) {
-                      final ClientesModel option = options.elementAt(index);
-                      return InkWell(
-                        onTap: () => onSelected(option),
-                        child: ListTile(
-                          dense: true,
-                          title: Text(option.razon),
-                          subtitle: Text(
-                              '${getFormatRut(option.rut)} · Código: ${option.codigo}'),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
+        child: Row(children: [
+          Expanded(child: _buildAutocompleteCliente()),
+          _botonUbicacion(),
+        ]),
       ),
+    );
+  }
+
+  Widget _buildAutocompleteCliente() {
+    return Autocomplete<ClientesModel>(
+      initialValue: TextEditingValue(text: _clienteSeleccionado?.razon ?? ''),
+      optionsBuilder: (TextEditingValue textEditingValue) {
+        if (textEditingValue.text.isEmpty) {
+          return const Iterable<ClientesModel>.empty();
+        }
+        return _clientesBloc.searchClientes(textEditingValue.text);
+      },
+      displayStringForOption: (ClientesModel option) => option.razon,
+      onSelected: _actualizarClienteSeleccionado,
+      fieldViewBuilder: (
+        BuildContext context,
+        TextEditingController fieldTextEditingController,
+        FocusNode fieldFocusNode,
+        VoidCallback onFieldSubmitted,
+      ) {
+        _clienteController = fieldTextEditingController;
+        return TextField(
+          controller: _clienteController,
+          focusNode: fieldFocusNode,
+          autofocus: true,
+          decoration: InputDecoration(
+            icon: Icon(Icons.person, color: colorRojoBase()),
+            labelText: 'Cliente',
+            hintText: 'Busca por nombre, código o RUT',
+            border: InputBorder.none,
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: 'Ver lista completa de clientes',
+              onPressed: () => _navegarASeleccionCliente(context),
+            ),
+          ),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: _clienteSeleccionado == null
+                ? FontWeight.normal
+                : FontWeight.bold,
+          ),
+          onChanged: (value) {
+            // Si el texto deja de coincidir con el cliente ya elegido
+            // (lo está editando de nuevo), se limpia la selección para
+            // no guardar un cliente que ya no corresponde al texto.
+            if (_clienteSeleccionado != null &&
+                value != _clienteSeleccionado!.razon) {
+              setState(() => _clienteSeleccionado = null);
+            }
+          },
+        );
+      },
+      optionsViewBuilder: (
+        BuildContext context,
+        AutocompleteOnSelected<ClientesModel> onSelected,
+        Iterable<ClientesModel> options,
+      ) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                itemCount: options.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final ClientesModel option = options.elementAt(index);
+                  return InkWell(
+                    onTap: () => onSelected(option),
+                    child: ListTile(
+                      dense: true,
+                      title: Text(option.razon),
+                      subtitle: Text(
+                          '${getFormatRut(option.rut)} · Código: ${option.codigo}'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -281,7 +334,10 @@ class _VentaEncabezadoEdicionPageState
         subtitle: Text(
             '${getFormatRut(venta.rutCliente)}\nEl cliente no se puede cambiar al modificar una venta'),
         isThreeLine: true,
-        trailing: const Icon(Icons.lock_outline),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [_botonUbicacion(), const Icon(Icons.lock_outline)],
+        ),
       ),
     );
   }
