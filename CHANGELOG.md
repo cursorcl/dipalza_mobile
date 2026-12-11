@@ -1,3 +1,10 @@
+## [2.23.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.1...v2.23.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* renovar la sesión vencida antes de enviar cada solicitud ([#89](https://github.com/cursorcl/dipalza_mobile/issues/89)) ([c40acc0](https://github.com/cursorcl/dipalza_mobile/commit/c40acc0157acb29262e19feea895a0b89cdefea9))
+
 ## [2.23.1](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.0...v2.23.1) (2026-12-06)
 
 
