@@ -37,3 +37,18 @@ bool isJwtExpired(String token, {Duration skew = const Duration(seconds: 30)}) {
     return true; // ante error, trátalo como vencido
   }
 }
+
+/// Cuánto dura el token según quien lo emitió (`exp - iat`). No depende de la
+/// hora del teléfono, que puede estar adelantada o atrasada respecto del
+/// server. Null si falta alguno de los dos campos o el token no es un JWT.
+Duration? duracionJwt(String token) {
+  try {
+    final payload = _jwtPayload(token);
+    final iat = payload['iat'];
+    final exp = payload['exp'];
+    if (iat is! int || exp is! int) return null;
+    return Duration(seconds: exp - iat);
+  } catch (_) {
+    return null;
+  }
+}

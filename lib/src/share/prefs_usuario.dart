@@ -1,6 +1,8 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/jwt_util.dart';
+
 class PreferenciasUsuario {
   static final PreferenciasUsuario _instancia = PreferenciasUsuario._internal();
 
@@ -19,6 +21,11 @@ class PreferenciasUsuario {
   String _refreshTokenInMemory = '';
   String _passwordInMemory = '';
   String _userNameInMemory = '';
+  // Vencimiento del access token en hora del teléfono (ms desde epoch), 0 si
+  // no se conoce. Ver [guardarSesion].
+  int _tokenVenceInMemory = 0;
+
+  static const _margenVencimiento = Duration(seconds: 30);
 
   // --- INICIALIZACIÓN ---
   Future<void> initPrefs() async {
@@ -32,6 +39,7 @@ class PreferenciasUsuario {
     _refreshTokenInMemory = await _storage.read(key: 'refreshToken') ?? '';
     _passwordInMemory = await _storage.read(key: 'password') ?? '';
     _userNameInMemory = await _storage.read(key: 'userName') ?? '';
+    _tokenVenceInMemory = int.tryParse(await _storage.read(key: 'tokenVence') ?? '') ?? 0;
 
     _migrarUrlServicioLegado();
   }
@@ -60,10 +68,64 @@ class PreferenciasUsuario {
 
   String get access_token => _tokenInMemory;
 
+  /// Asigna el token sin vencimiento conocido (se usará el `exp` del token).
+  /// Para guardar una sesión recién recibida del server usar [guardarSesion].
   set access_token(String value) {
     _tokenInMemory = value; // Actualizamos memoria
+    _tokenVenceInMemory = 0;
     _storage.write(
         key: 'token', value: value); // Guardamos seguro asíncronamente
+    _storage.delete(key: 'tokenVence');
+  }
+
+  /// Guarda una sesión recién recibida del server y espera a que quede en el
+  /// almacenamiento compartido, para que la otra hebra (pantalla o servicio
+  /// GPS) la vea al releer.
+  ///
+  /// El vencimiento se cuenta desde [ahora] (hora del teléfono al llegar) más
+  /// lo que dura el token según el server (`exp - iat`): así no importa si el
+  /// reloj del teléfono está adelantado o atrasado respecto del server.
+  Future<void> guardarSesion({
+    required String accessToken,
+    String? refreshToken,
+    DateTime? ahora,
+  }) async {
+    final duracion = duracionJwt(accessToken);
+    final vence = duracion == null ? 0 : (ahora ?? DateTime.now()).add(duracion).millisecondsSinceEpoch;
+
+    _tokenInMemory = accessToken;
+    _tokenVenceInMemory = vence;
+    if (refreshToken != null) {
+      _refreshTokenInMemory = refreshToken;
+      await _storage.write(key: 'refreshToken', value: refreshToken);
+    }
+    await _storage.write(key: 'tokenVence', value: '$vence');
+    await _storage.write(key: 'token', value: accessToken);
+  }
+
+  /// Relee del almacenamiento compartido solo la sesión (tokens y
+  /// vencimiento): lo que haya guardado la otra hebra pasa a memoria. Más
+  /// liviano que [initPrefs], pensado para antes de cada solicitud.
+  Future<void> releerSesion() async {
+    final valores = await Future.wait([
+      _storage.read(key: 'token'),
+      _storage.read(key: 'refreshToken'),
+      _storage.read(key: 'tokenVence'),
+    ]);
+    _tokenInMemory = valores[0] ?? '';
+    _refreshTokenInMemory = valores[1] ?? '';
+    _tokenVenceInMemory = int.tryParse(valores[2] ?? '') ?? 0;
+  }
+
+  /// El access token en memoria venció o vence dentro de los próximos 30 s.
+  /// Sin vencimiento guardado (sesiones de antes de [guardarSesion]) usa el
+  /// `exp` del token contra la hora del teléfono.
+  bool sesionPorVencer({DateTime? ahora}) {
+    if (_tokenVenceInMemory == 0) {
+      return isJwtExpired(_tokenInMemory, skew: _margenVencimiento);
+    }
+    final vence = DateTime.fromMillisecondsSinceEpoch(_tokenVenceInMemory);
+    return !(ahora ?? DateTime.now()).isBefore(vence.subtract(_margenVencimiento));
   }
 
   String get refreshToken => _refreshTokenInMemory;
@@ -93,6 +155,7 @@ class PreferenciasUsuario {
     _refreshTokenInMemory = '';
     _passwordInMemory = '';
     _userNameInMemory = '';
+    _tokenVenceInMemory = 0;
     await _storage.deleteAll();
   }
 

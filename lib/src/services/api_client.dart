@@ -72,8 +72,8 @@ class ApiClient {
         if (urlBase.isNotEmpty) {
           dio.options.baseUrl = urlBase;
         }
-        final token = pref.access_token;
-        options.headers['Authorization'] = 'Bearer $token';
+        await _prepararSesion();
+        options.headers['Authorization'] = 'Bearer ${pref.access_token}';
         return handler.next(options);
       },
       onError: (DioException e, handler) async {
@@ -112,6 +112,23 @@ class ApiClient {
         return handler.next(e);
       },
     ));
+  }
+
+  /// Antes de cada solicitud: toma la sesión guardada (puede haberla renovado
+  /// la otra hebra, pantalla o servicio GPS) y, si está por vencer, la renueva
+  /// antes de enviar. Así la solicitud no sale con un token vencido para
+  /// volver con 403. Si la renovación falla, la solicitud sale igual y el
+  /// manejo del 401/403 en onError decide (sin señal o sesión expirada).
+  Future<void> _prepararSesion() async {
+    try {
+      await pref.releerSesion();
+      if (pref.access_token.isEmpty || pref.refreshToken.isEmpty) return;
+      if (pref.sesionPorVencer()) {
+        await _refreshTokenIfNeeded();
+      }
+    } catch (e) {
+      debugPrint("Error preparando la sesión antes de enviar: $e");
+    }
   }
 
   /// Dio sin interceptores, con la misma configuración y conexión que [dio],
@@ -178,7 +195,9 @@ class ApiClient {
         return const RenovarTokenResultado(exitoso: false);
       }
 
-      if (refreshToken != refreshTokenAlEntrar && pref.access_token.isNotEmpty) {
+      // Solo si lo que dejó la otra hebra sigue vigente: si ya venció (p. ej.
+      // el GPS renovó y después se detuvo), usarlo devuelve 403 otra vez.
+      if (refreshToken != refreshTokenAlEntrar && pref.access_token.isNotEmpty && !pref.sesionPorVencer()) {
         return const RenovarTokenResultado(exitoso: true);
       }
 
@@ -195,10 +214,8 @@ class ApiClient {
         final nuevoRefreshToken = resp.data['refreshToken'];
         final mustChangePassword = resp.data['mustChangePassword'] ?? false;
 
-        pref.access_token = nuevoAccessToken;
-        if (nuevoRefreshToken != null) {
-          pref.refreshToken = nuevoRefreshToken;
-        }
+        // Con await: la otra hebra debe ver la sesión nueva apenas relea.
+        await pref.guardarSesion(accessToken: nuevoAccessToken, refreshToken: nuevoRefreshToken);
 
         return RenovarTokenResultado(
           exitoso: true,

@@ -14,6 +14,14 @@ class SecureStorageStub {
         .setMockMethodCallHandler(_channel, _handle);
   }
 
+  /// Escribe directo en el almacenamiento, como lo haría la otra hebra
+  /// (pantalla o servicio GPS), sin pasar por la copia en memoria de
+  /// `PreferenciasUsuario` de esta.
+  void escribir(String key, String value) => _values[key] = value;
+
+  /// Lo que quedó guardado en el almacenamiento para [key].
+  String? leer(String key) => _values[key];
+
   void uninstall() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
