@@ -47,4 +47,28 @@ void main() {
           false);
     });
   });
+
+  group('duracionJwt', () {
+    String tokenCon(String payload) {
+      final header = base64Encode(utf8.encode('{"alg":"HS256"}'));
+      final cuerpo = base64Encode(utf8.encode(payload));
+      return '$header.$cuerpo.${base64Encode(utf8.encode('firma'))}';
+    }
+
+    test('es exp - iat, sin importar la hora del teléfono', () {
+      // Emitido "en el futuro" respecto del teléfono: igual dura 10 minutos.
+      expect(duracionJwt(tokenCon('{"iat":4000000000,"exp":4000000600}')),
+          const Duration(minutes: 10));
+    });
+
+    test('es null si falta iat o exp', () {
+      expect(duracionJwt(tokenCon('{"exp":4000000600}')), isNull);
+      expect(duracionJwt(tokenCon('{"iat":4000000000}')), isNull);
+    });
+
+    test('es null si el token no es un JWT', () {
+      expect(duracionJwt('basura'), isNull);
+      expect(duracionJwt(''), isNull);
+    });
+  });
 }

@@ -355,8 +355,8 @@ class _LoginPageState extends State<LoginPage> {
       prefs.name = response.nombre;
       prefs.userName = bloc.usuario;
       prefs.password = bloc.password;
-      prefs.access_token = response.accessToken;
-      prefs.refreshToken = response.refreshToken;
+      // Con await: el servicio GPS relee la sesión apenas recibe el aviso.
+      await prefs.guardarSesion(accessToken: response.accessToken, refreshToken: response.refreshToken);
       prefs.tipo = response.tipo;
       await notificarCredencialesActualizadas();
       // Tras un logout el servicio quedó detenido: en Android se vuelve a
