@@ -247,6 +247,21 @@ class PreferenciasUsuario {
     }
   }
 
+  /// Momento del último cierre de la app informado a Crashlytics (ver
+  /// InformeCierres), para no repetirlo en cada arranque.
+  DateTime? get ultimoCierreInformado {
+    final ms = _prefs.getInt('ultimoCierreInformado');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  set ultimoCierreInformado(DateTime? value) {
+    if (value == null) {
+      _prefs.remove('ultimoCierreInformado');
+    } else {
+      _prefs.setInt('ultimoCierreInformado', value.millisecondsSinceEpoch);
+    }
+  }
+
   String get ruta {
     return _prefs.getString('ruta') ?? '';
   }

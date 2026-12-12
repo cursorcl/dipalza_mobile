@@ -22,6 +22,7 @@ import 'package:dipalza_movil/src/ventas_locales/sincronizador_ventas.dart';
 import 'package:dipalza_movil/src/ventas_locales/precarga_datos_venta.dart';
 import 'package:dipalza_movil/src/services/diagnostico_gps.dart';
 import 'package:dipalza_movil/src/services/locator.dart';
+import 'package:dipalza_movil/src/services/motivo_cierre.dart';
 import 'package:dipalza_movil/src/services/posicion_queue.dart';
 import 'package:dipalza_movil/src/share/app.navigator.dart';
 import 'package:dipalza_movil/src/share/app_router.dart';
@@ -180,9 +181,26 @@ Future<DiagnosticoGps> _crearDiagnosticoGps(PreferenciasUsuario prefs) async {
   return diagnostico;
 }
 
+/// Informa a Crashlytics por qué Android cerró la app las veces anteriores.
+Future<void> _informarCierres(PreferenciasUsuario prefs) async {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
+  await InformeCierres(
+    reporte: ReporteCrashlytics(),
+    leerCierres: leerCierresAndroid,
+    estadoTelefono: _estadoTelefono,
+    ultimoInformado: () => prefs.ultimoCierreInformado,
+    guardarUltimoInformado: (momento) => prefs.ultimoCierreInformado = momento,
+  ).informar(
+    usuario: _nombreVendedor(prefs),
+    ultimoCicloGps: prefs.ultimoCicloGps,
+  );
+}
+
+String _nombreVendedor(PreferenciasUsuario prefs) => '${prefs.userName} (vendedor ${prefs.vendedor})';
+
 Future<void> _identificarVendedor(DiagnosticoGps diagnostico, PreferenciasUsuario prefs) async {
   try {
-    await diagnostico.identificar('${prefs.userName} (vendedor ${prefs.vendedor})');
+    await diagnostico.identificar(_nombreVendedor(prefs));
   } catch (_) {}
 }
 
@@ -370,7 +388,11 @@ void main() {
     // El servicio se inicia después del primer frame. Si se pide antes de
     // runApp, Android exige startForeground dentro de 5 s mientras el hilo
     // principal todavía está armando la app (ForegroundServiceDidNotStartInTimeException).
-    WidgetsBinding.instance.addPostFrameCallback((_) => initializeService());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Antes de iniciar el servicio, que sobrescribe la hora del último ciclo.
+      unawaited(_informarCierres(prefs));
+      initializeService();
+    });
   }, capturarErrorDeZona);
 }
 
