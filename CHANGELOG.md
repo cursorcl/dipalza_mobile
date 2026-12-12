@@ -1,3 +1,10 @@
+## [2.23.3](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.2...v2.23.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* informar a Firebase por qué Android cerró la app ([#90](https://github.com/cursorcl/dipalza_mobile/issues/90)) ([5325236](https://github.com/cursorcl/dipalza_mobile/commit/532523638a114527d39aa49e5403d7d47af6b911))
+
 ## [2.23.2](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.1...v2.23.2) (2026-12-11)
 
 
