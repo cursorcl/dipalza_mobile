@@ -1,3 +1,10 @@
+## [2.23.4](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.3...v2.23.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* no registrar dos veces un producto al pulsar Guardar varias veces ([#91](https://github.com/cursorcl/dipalza_mobile/issues/91)) ([ecfc99e](https://github.com/cursorcl/dipalza_mobile/commit/ecfc99e98936e57a2e3682f42a6115ab23d9b96e))
+
 ## [2.23.3](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.2...v2.23.3) (2026-12-12)
 
 
