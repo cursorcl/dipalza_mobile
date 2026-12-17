@@ -19,10 +19,12 @@ class AlmacenEnMemoria implements AlmacenVentasLocales {
   Future<void> eliminar(String uuid) async => datos.remove(uuid);
 }
 
-VentaDetalleModel linea({int id = -1, String producto = 'P1', double cantidad = 1}) => VentaDetalleModel(
+VentaDetalleModel linea({int id = -1, String producto = 'P1', double cantidad = 1, String? uuidMovil}) =>
+    VentaDetalleModel(
     id: id, ventaId: -1, idProducto: producto, nombreProducto: producto, cantidad: cantidad,
     precioUnitario: 1000, porcentajeDescuento: 0, porcentajeIva: 19, porcentajeIla: 0,
-    totalLinea: 0, totalDescuento: 0, totalIva: 0, totalIla: 0, piezas: 0, unidad: 'un');
+    totalLinea: 0, totalDescuento: 0, totalIva: 0, totalIla: 0, piezas: 0, unidad: 'un',
+    uuidMovil: uuidMovil);
 
 VentaModel encabezado({DateTime? fecha}) => VentaModel(
     fecha: fecha ?? DateTime(2026, 11, 23), rutCliente: '77252432-3', codigoCliente: 'C1',
@@ -85,6 +87,23 @@ void main() {
     expect(venta.detalles.map((d) => d.id), [1, 2]);
     expect(venta.total, 2380);
     expect(venta.uuidLocal, v.uuid);
+  });
+
+  test('el mismo producto guardado dos veces (mismo uuid) queda una sola vez', () async {
+    final v = await repo.crearBorrador(encabezado());
+    await repo.guardarDetalle(v.uuid, linea(uuidMovil: 'u-1'));
+    final venta = await repo.guardarDetalle(v.uuid, linea(uuidMovil: 'u-1'));
+
+    expect(venta.detalles, hasLength(1));
+    expect(venta.detalles.single.uuidMovil, 'u-1');
+  });
+
+  test('productos distintos (uuid distinto) se agregan los dos', () async {
+    final v = await repo.crearBorrador(encabezado());
+    await repo.guardarDetalle(v.uuid, linea(uuidMovil: 'u-1'));
+    final venta = await repo.guardarDetalle(v.uuid, linea(uuidMovil: 'u-2'));
+
+    expect(venta.detalles, hasLength(2));
   });
 
   test('guardar un producto existente lo reemplaza', () async {

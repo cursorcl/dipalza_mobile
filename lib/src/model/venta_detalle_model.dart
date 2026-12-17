@@ -29,7 +29,8 @@ class VentaDetalleModel {
       required this.totalIla,
       required this.piezas,
       required this.unidad,
-      this.piezasDetalle = const []});
+      this.piezasDetalle = const [],
+      this.uuidMovil});
 
   int id;
   int ventaId;
@@ -47,6 +48,10 @@ class VentaDetalleModel {
   String unidad;
   int piezas;
   List<VentaDetallePiezaModel> piezasDetalle;
+
+  /// Generado por el teléfono al agregar el producto. Si se reenvía (señal
+  /// intermitente, doble toque) el server lo reconoce y no duplica la línea.
+  String? uuidMovil;
 
   factory VentaDetalleModel.fromJson(Map<String, dynamic> json) =>
       VentaDetalleModel(
@@ -70,6 +75,7 @@ class VentaDetalleModel {
                     VentaDetallePiezaModel.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
+        uuidMovil: json['uuidMovil'],
       );
 
   Map<String, dynamic> toJson() => {
@@ -89,5 +95,6 @@ class VentaDetalleModel {
         "piezas": piezas,
         "unidad": unidad,
         'piezasDetalle': piezasDetalle.map((d) => d.toJson()).toList(),
+        'uuidMovil': uuidMovil,
       };
 }
