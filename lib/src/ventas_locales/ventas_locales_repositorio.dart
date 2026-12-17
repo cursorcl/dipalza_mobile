@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:dipalza_movil/src/model/venta_detalle_model.dart';
 import 'package:dipalza_movil/src/model/venta_model.dart';
 import 'package:dipalza_movil/src/services/posicion_actual_service.dart';
+import 'package:dipalza_movil/src/utils/uuid_v4.dart';
 
 import 'almacen_ventas_locales.dart';
 import 'totales_venta.dart';
@@ -31,7 +32,7 @@ class VentasLocalesRepositorio {
   })  : _almacen = almacen ?? AlmacenVentasLocalesSqlite(),
         _posicion = posicion ?? PosicionActualService().obtener,
         _ahoraEpochMs = ahoraEpochMs ?? (() => DateTime.now().millisecondsSinceEpoch),
-        _nuevoUuid = nuevoUuid ?? _uuidV4,
+        _nuevoUuid = nuevoUuid ?? nuevoUuidV4,
         _estaEnviando = estaEnviando ?? ((_) => false);
 
   /// Avisa cada vez que una venta local se crea, cambia o se elimina.
@@ -76,6 +77,12 @@ class VentasLocalesRepositorio {
   Future<VentaModel> guardarDetalle(String uuid, VentaDetalleModel detalle) async {
     final actual = await _requerir(uuid);
     final detalles = List<VentaDetalleModel>.of(actual.venta.detalles);
+    // Mismo producto guardado otra vez (dos toques en Guardar): no se duplica.
+    if (detalle.id <= 0 &&
+        detalle.uuidMovil != null &&
+        detalles.any((d) => d.uuidMovil == detalle.uuidMovil)) {
+      return actual.venta;
+    }
     if (detalle.id <= 0) {
       detalle.id = detalles.fold<int>(0, (m, d) => max(m, d.id)) + 1;
       detalles.add(detalle);
@@ -168,12 +175,4 @@ class VentasLocalesRepositorio {
     return v;
   }
 
-  static String _uuidV4() {
-    final r = Random.secure();
-    final b = List<int>.generate(16, (_) => r.nextInt(256));
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    String hex(int i, int j) => b.sublist(i, j).map((x) => x.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex(0, 4)}-${hex(4, 6)}-${hex(6, 8)}-${hex(8, 10)}-${hex(10, 16)}';
-  }
 }

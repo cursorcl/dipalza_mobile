@@ -8,7 +8,9 @@ import 'package:dipalza_movil/src/ventas_locales/ventas_locales_repositorio.dart
 import 'package:dipalza_movil/src/share/app_routes.dart';
 import 'package:dipalza_movil/src/share/prefs_usuario.dart';
 import 'package:dipalza_movil/src/utils/alert_util.dart';
+import 'package:dipalza_movil/src/utils/envio_unico.dart';
 import 'package:dipalza_movil/src/utils/utils.dart';
+import 'package:dipalza_movil/src/utils/uuid_v4.dart';
 import 'package:flutter/material.dart';
 
 import '../../bloc/productos_bloc.dart';
@@ -75,6 +77,18 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
 
   // Se utiliza para colocar rojo el borde del campo cantidad si excede el stock
   bool _excedeStock = false;
+
+  // Con señal intermitente el vendedor pulsaba Guardar varias veces y cada
+  // toque grababa otra línea. Mientras se graba, los toques se ignoran y el
+  // botón queda desactivado.
+  late final EnvioUnico _grabacion = EnvioUnico(alCambiar: (_) {
+    if (mounted) setState(() {});
+  });
+
+  // Uno por pantalla: si la respuesta se pierde y el vendedor vuelve a pulsar
+  // Guardar, se reenvía el mismo uuid y el server no agrega otra línea.
+  late final String _uuidMovil =
+      widget.actualVentaDetalle?.uuidMovil ?? nuevoUuidV4();
 
   @override
   void initState() {
@@ -188,11 +202,22 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
             padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
             child: TextButton.icon(
               focusNode: _guardarFocusNode,
-              onPressed: enabled ? _guardar : null,
-              icon: const Icon(Icons.check_circle_outline, size: 20),
-              label: const Text('Guardar'),
+              onPressed: enabled && !_grabacion.enCurso
+                  ? () => _grabacion.ejecutar(_guardar)
+                  : null,
+              icon: _grabacion.enCurso
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.check_circle_outline, size: 20),
+              label: Text(_grabacion.enCurso ? 'Guardando...' : 'Guardar'),
               style: TextButton.styleFrom(
                 foregroundColor: Colors.white,
+                // Mientras graba el botón queda desactivado; el texto se
+                // mantiene legible sobre el rojo.
+                disabledForegroundColor: Colors.white70,
                 // Borde blanco en vez de fondo semitransparente: mismo estilo
                 // que BotonBarra y texto blanco directo sobre el rojo (5:1).
                 side: const BorderSide(color: Colors.white, width: 1.5),
@@ -764,7 +789,7 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
     });
   }
 
-  void _guardar() async {
+  Future<void> _guardar() async {
     var cantidad = double.tryParse(_cantidadController.text) ?? 0;
     final porcentajeDescuento = double.tryParse(_descuentoController.text) ?? 0;
 
@@ -847,7 +872,8 @@ class _VentaEdicionItemDetalleState extends State<VentaEdicionItemDetalle> {
           totalLinea: total,
           unidad: unidad,
           piezas: piezas,
-          piezasDetalle: []);
+          piezasDetalle: [],
+          uuidMovil: _uuidMovil);
       String json = ventaDetalleModelToJson(detalle);
       developer.log("Enviando a grabar detalle venta $json");
       final venta = widget.actualVenta;
