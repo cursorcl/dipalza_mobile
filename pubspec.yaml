@@ -23,6 +23,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  estado_proceso:
+    path: packages/estado_proceso
   flutter_localizations:
     sdk: flutter
 
