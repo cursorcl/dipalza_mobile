@@ -1,3 +1,10 @@
+# [2.24.0](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.4...v2.24.0) (2026-12-26)
+
+
+### Features
+
+* registrar si el servicio GPS está en primer plano en los reportes de corte ([#92](https://github.com/cursorcl/dipalza_mobile/issues/92)) ([78e332b](https://github.com/cursorcl/dipalza_mobile/commit/78e332beae42e6c79647eecd6264d5047a6837c9))
+
 ## [2.23.4](https://github.com/cursorcl/dipalza_mobile/compare/v2.23.3...v2.23.4) (2026-12-17)
 
 
