@@ -135,4 +135,66 @@ void main() {
 
     expect(reporte.reportes.single.claves['hueco_minutos'], 30);
   });
+
+  group('estado del proceso', () {
+    late List<Map<String, Object>> estados;
+    late DiagnosticoGps conEstado;
+
+    setUp(() {
+      estados = [];
+      conEstado = DiagnosticoGps(
+        reporte: reporte,
+        ahora: () => ahora,
+        estadoTelefono: () async => {},
+        estadoProceso: () async => estados.removeAt(0),
+      );
+    });
+
+    test('cada ciclo guarda el estado del proceso para persistirlo', () async {
+      estados.add({'importancia_proceso': 300, 'servicio_primer_plano': false});
+
+      await conEstado.alCiclo();
+
+      expect(conEstado.estadoProcesoUltimoCiclo,
+          {'importancia_proceso': 300, 'servicio_primer_plano': false});
+    });
+
+    test('el hueco al reiniciar informa el estado de antes del corte', () async {
+      await conEstado.alIniciarServicio(
+        ahora.subtract(const Duration(minutes: 18)),
+        estadoPrevio: {'importancia_proceso': 300, 'servicio_primer_plano': false},
+      );
+
+      final r = reporte.reportes.single;
+      expect(r.motivo,
+          'Servicio GPS reiniciado tras 18 min sin ciclos (antes: importancia 300, primer plano no)');
+      expect(r.claves['previo_importancia_proceso'], 300);
+      expect(r.claves['previo_servicio_primer_plano'], false);
+    });
+
+    test('el hueco entre ciclos informa el estado del ciclo anterior', () async {
+      estados
+        ..add({'importancia_proceso': 125, 'servicio_primer_plano': true})
+        ..add({'importancia_proceso': 300, 'servicio_primer_plano': false});
+      await conEstado.alCiclo();
+      ahora = ahora.add(const Duration(minutes: 7));
+
+      await conEstado.alCiclo();
+
+      expect(reporte.reportes.single.motivo,
+          'Servicio GPS sin ciclos durante 7 min (antes: importancia 125, primer plano sí)');
+    });
+
+    test('si no se puede leer el estado, el ciclo sigue y no guarda nada', () async {
+      final sinEstado = DiagnosticoGps(
+        reporte: reporte,
+        ahora: () => ahora,
+        estadoTelefono: () async => {},
+        estadoProceso: () async => throw Exception('sin canal'),
+      );
+
+      expect(await sinEstado.alCiclo(), ahora);
+      expect(sinEstado.estadoProcesoUltimoCiclo, isEmpty);
+    });
+  });
 }

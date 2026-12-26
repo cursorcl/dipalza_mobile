@@ -29,30 +29,44 @@ class DiagnosticoGps {
   final ReporteDiagnostico _reporte;
   final DateTime Function() _ahora;
   final Future<Map<String, Object>> Function() _estadoTelefono;
+  final Future<Map<String, Object>> Function() _estadoProceso;
   final Duration umbralHueco;
   final int fallasParaReportar;
 
   DateTime? _ultimoCiclo;
   int _fallasSeguidas = 0;
+  Map<String, Object> _estadoProcesoUltimoCiclo = const {};
 
   DiagnosticoGps({
     required ReporteDiagnostico reporte,
     required Future<Map<String, Object>> Function() estadoTelefono,
+    Future<Map<String, Object>> Function()? estadoProceso,
     DateTime Function()? ahora,
     this.umbralHueco = const Duration(minutes: 2),
     this.fallasParaReportar = 5,
   })  : _reporte = reporte,
         _estadoTelefono = estadoTelefono,
+        _estadoProceso = estadoProceso ?? _sinEstadoProceso,
         _ahora = ahora ?? DateTime.now;
+
+  /// Estado del proceso (importancia, servicio en primer plano) leído en el
+  /// último ciclo. Se persiste para informarlo si el próximo arranque
+  /// detecta un corte.
+  Map<String, Object> get estadoProcesoUltimoCiclo => _estadoProcesoUltimoCiclo;
 
   /// Al arrancar el servicio: [ultimoCicloGuardado] es la hora del último
   /// ciclo del proceso anterior (persistida), o null si nunca corrió.
-  Future<void> alIniciarServicio(DateTime? ultimoCicloGuardado) async {
+  /// [estadoPrevio] es el estado del proceso en ese último ciclo.
+  Future<void> alIniciarServicio(
+    DateTime? ultimoCicloGuardado, {
+    Map<String, Object> estadoPrevio = const {},
+  }) async {
     _reporte.miga('Servicio GPS iniciado');
     if (ultimoCicloGuardado == null) return;
     final hueco = _ahora().difference(ultimoCicloGuardado);
     if (hueco > umbralHueco) {
-      await _reportarHueco('Servicio GPS reiniciado tras ${hueco.inMinutes} min sin ciclos', hueco);
+      await _reportarHueco(
+          'Servicio GPS reiniciado tras ${hueco.inMinutes} min sin ciclos', hueco, estadoPrevio);
     }
   }
 
@@ -62,11 +76,14 @@ class DiagnosticoGps {
     final ahora = _ahora();
     _reporte.miga('Ciclo ${_hora(ahora)}');
     final anterior = _ultimoCiclo;
+    final estadoAnterior = _estadoProcesoUltimoCiclo;
     _ultimoCiclo = ahora;
+    _estadoProcesoUltimoCiclo = await _leerEstadoProceso();
     if (anterior != null) {
       final hueco = ahora.difference(anterior);
       if (hueco > umbralHueco) {
-        await _reportarHueco('Servicio GPS sin ciclos durante ${hueco.inMinutes} min', hueco);
+        await _reportarHueco(
+            'Servicio GPS sin ciclos durante ${hueco.inMinutes} min', hueco, estadoAnterior);
       }
     }
     return ahora;
@@ -92,8 +109,29 @@ class DiagnosticoGps {
   /// Evento suelto del servicio (envío fallido, credenciales releídas...).
   void evento(String mensaje) => _reporte.miga(mensaje);
 
-  Future<void> _reportarHueco(String motivo, Duration hueco) =>
-      _reportar(motivo, {'hueco_minutos': hueco.inMinutes});
+  Future<Map<String, Object>> _leerEstadoProceso() async {
+    try {
+      return await _estadoProceso();
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// El estado previo va también en el texto del motivo: las claves
+  /// personalizadas de Crashlytics se arrastran de un reporte a otro.
+  Future<void> _reportarHueco(String motivo, Duration hueco, Map<String, Object> estadoPrevio) {
+    final previo = {for (final e in estadoPrevio.entries) 'previo_${e.key}': e.value};
+    final texto = estadoPrevio.isEmpty ? motivo : '$motivo (antes: ${_resumen(estadoPrevio)})';
+    return _reportar(texto, {'hueco_minutos': hueco.inMinutes, ...previo});
+  }
+
+  static String _resumen(Map<String, Object> estado) {
+    final valor = estado['servicio_primer_plano'];
+    final primerPlano = valor == true ? 'sí' : (valor == false ? 'no' : 'desconocido');
+    return 'importancia ${estado['importancia_proceso'] ?? 'desconocida'}, primer plano $primerPlano';
+  }
+
+  static Future<Map<String, Object>> _sinEstadoProceso() async => const {};
 
   Future<void> _reportar(String motivo, Map<String, Object> extra) async {
     Map<String, Object> estado;

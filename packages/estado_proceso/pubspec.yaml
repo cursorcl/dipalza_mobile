@@ -1,0 +1,19 @@
+name: estado_proceso
+description: Lee la importancia del proceso y si el servicio GPS está en primer plano (Android).
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ">=2.17.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: cl.eosorio.dipalza.estado_proceso
+        pluginClass: EstadoProcesoPlugin

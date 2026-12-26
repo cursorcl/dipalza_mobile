@@ -21,6 +21,7 @@ import 'package:dipalza_movil/src/services/connectivity_service.dart';
 import 'package:dipalza_movil/src/ventas_locales/sincronizador_ventas.dart';
 import 'package:dipalza_movil/src/ventas_locales/precarga_datos_venta.dart';
 import 'package:dipalza_movil/src/services/diagnostico_gps.dart';
+import 'package:estado_proceso/estado_proceso.dart';
 import 'package:dipalza_movil/src/services/locator.dart';
 import 'package:dipalza_movil/src/services/motivo_cierre.dart';
 import 'package:dipalza_movil/src/services/posicion_queue.dart';
@@ -57,7 +58,8 @@ Future<bool> onStart(ServiceInstance service) async {
   // Diagnóstico remoto (Crashlytics) de los huecos del servicio GPS: este
   // isolate no comparte la inicialización de Firebase de la app principal.
   final diagnostico = await _crearDiagnosticoGps(prefs);
-  await diagnostico.alIniciarServicio(prefs.ultimoCicloGps);
+  await diagnostico.alIniciarServicio(prefs.ultimoCicloGps,
+      estadoPrevio: prefs.estadoProcesoUltimoCiclo);
 
   // Reenvía a la UI (isolate principal) la sesión expirada detectada acá:
   // el ApiClient de este isolate es una instancia independiente, su stream
@@ -112,6 +114,7 @@ Future<bool> onStart(ServiceInstance service) async {
       // el servicio sigue vivo y así deja de trabajar con la sesión anterior.
       await prefs.initPrefs();
       prefs.ultimoCicloGps = await diagnostico.alCiclo();
+      prefs.estadoProcesoUltimoCiclo = diagnostico.estadoProcesoUltimoCiclo;
 
       // Jornada antes de los guards de GPS: el TERMINO y la cola de eventos
       // no dependen del GPS. Un error acá no corta el tick.
@@ -176,7 +179,11 @@ Future<DiagnosticoGps> _crearDiagnosticoGps(PreferenciasUsuario prefs) async {
     _registrarBG('Crashlytics no disponible en el servicio: $e', error: true);
     reporte = _ReporteNulo();
   }
-  final diagnostico = DiagnosticoGps(reporte: reporte, estadoTelefono: _estadoTelefono);
+  final diagnostico = DiagnosticoGps(
+    reporte: reporte,
+    estadoTelefono: _estadoTelefono,
+    estadoProceso: leerEstadoProceso,
+  );
   await _identificarVendedor(diagnostico, prefs);
   return diagnostico;
 }
@@ -212,6 +219,7 @@ Future<Map<String, Object>> _estadoTelefono() async {
     'permiso_ubicacion': (await Geolocator.checkPermission()).name,
     'bateria_sin_restriccion': await Permission.ignoreBatteryOptimizations.isGranted,
     'version_app': '${info.version}+${info.buildNumber}',
+    ...await leerEstadoProceso(),
   };
 }
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -245,6 +246,23 @@ class PreferenciasUsuario {
     } else {
       _prefs.setString('ultimoCicloGps', value.toIso8601String());
     }
+  }
+
+  /// Estado del proceso (importancia, servicio en primer plano) en el último
+  /// ciclo del servicio GPS, para informarlo si el siguiente arranque
+  /// detecta un corte (ver DiagnosticoGps).
+  Map<String, Object> get estadoProcesoUltimoCiclo {
+    final valor = _prefs.getString('estadoProcesoUltimoCiclo');
+    if (valor == null) return const {};
+    try {
+      return Map<String, Object>.from(jsonDecode(valor) as Map);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  set estadoProcesoUltimoCiclo(Map<String, Object> value) {
+    _prefs.setString('estadoProcesoUltimoCiclo', jsonEncode(value));
   }
 
   /// Momento del último cierre de la app informado a Crashlytics (ver
